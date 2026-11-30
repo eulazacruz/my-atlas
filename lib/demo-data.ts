@@ -89,7 +89,7 @@ export function createDemoData(): AtlasState {
   db.events = [
     { id: uid(), createdBy: DEMO_A, owner: null, title: 'Culto de domingo', startsAt: at(((7 - new Date().getDay()) % 7) || 7, 18, 30), endsAt: at(((7 - new Date().getDay()) % 7) || 7, 20, 30), allDay: false, location: 'Igreja' },
     { id: uid(), createdBy: DEMO_B, owner: DEMO_B, title: 'Consulta ginecologista', startsAt: at(2, 14), endsAt: at(2, 15), allDay: false, location: 'Clínica Vida' },
-    { id: uid(), createdBy: DEMO_A, owner: null, title: 'Jantar a dois 🍝', startsAt: at(3, 20), allDay: false, location: 'Recife Antigo' },
+    { id: uid(), createdBy: DEMO_A, owner: null, title: 'Jantar a dois 🍝', startsAt: at(3, 20), allDay: false, location: 'Centro' },
     { id: uid(), createdBy: DEMO_A, owner: DEMO_A, title: 'Reunião de equipe', startsAt: at(0, 15), endsAt: at(0, 16), allDay: false },
     { id: uid(), createdBy: DEMO_B, owner: null, title: 'Banho e tosa do Bolinha', startsAt: at(5, 10), allDay: false },
     { id: uid(), createdBy: DEMO_A, owner: null, title: 'Reunião do condomínio', startsAt: at(8, 19), allDay: false, location: 'Salão de festas' },
@@ -241,7 +241,7 @@ export function createDemoData(): AtlasState {
   [82.4, 81.9, 81.6, 81.2].forEach((w, i) => E('measure', '', { date: ymdLocal(-21 + i * 7), private: true, data: { weight: w } }));
   E('watch', 'A Escolha', { data: { type: 'Filme', where: 'Netflix', status: 'Quero ver' } });
   E('watch', 'The Chosen', { data: { type: 'Série', where: 'Prime', status: 'Vendo', rating: 5 } });
-  E('place', 'Restaurante do Recife Antigo', { data: { type: 'Restaurante', rating: 5, again: true } });
+  E('place', 'Restaurante do centro', { data: { type: 'Restaurante', rating: 5, again: true } });
   E('recipe', 'Escondidinho de charque', { data: { minutes: 50, ingredients: ['Macaxeira', 'Charque', 'Queijo coalho', 'Cebola'] } });
   E('document', 'Garantia da geladeira', { date: ymdLocal(25), data: { type: 'Garantia' } });
   E('capsule', 'Para o nosso aniversário de casamento', { date: ymdLocal(120), by: DEMO_B, body: 'Abre só no dia 🤍' });

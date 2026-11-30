@@ -131,17 +131,20 @@ export function AtlasIsland() {
   const idleLeft = sleeping ? '😴' : pStatus?.emoji;
   const idleRight = breathing ? null : sleeping ? 'Sono' : pStatus ? firstName(partner!.displayName) : SYNC[sync].label;
 
-  const expandedW = Math.min(vw * 0.92, 384);
+  const expandedW = Math.min(vw - 24, 384);
   const width = expanded ? expandedW : (breathing ? 156 : idleLeft ? 148 : 122) * calib.scale;
   const height = expanded ? Math.max(contentH + 3, 64) : idleH;
   const radius = expanded ? 30 : idleH / 2;
   const Icon = meta?.icon ?? Bell;
 
   const visible = expanded || breathing;
+  // Aberta: sempre centralizada na tela e dentro das bordas. Fechada: acompanha a câmera.
+  const curW = visible ? width : idleH;
+  const left = expanded ? vw / 2 : Math.min(Math.max(centerX, curW / 2 + 8), vw - curW / 2 - 8);
   return (
     <div
       className="pointer-events-none fixed z-50 -translate-x-1/2"
-      style={{ left: centerX, top: isNative() || hole ? top : `calc(${top}px + var(--sat,env(safe-area-inset-top)) * 0.5 - 4px)` }}
+      style={{ left, top: isNative() || hole ? top : `calc(${top}px + var(--sat,env(safe-area-inset-top)) * 0.5 - 4px)` }}
       aria-live="polite"
     >
       <motion.div

@@ -252,7 +252,7 @@ export function LangTool() {
                       <span className={cn('grid h-[68px] w-[68px] place-items-center rounded-full text-[24px] shadow-[0_6px_0_rgba(0,0,0,0.18)]', !avail && 'opacity-40')} style={{ background: done ? EMERALD : avail ? '#111' : 'rgba(127,127,127,.25)', color: '#fff' }}>
                         {done ? <Check size={30} strokeWidth={3} /> : avail ? '★' : <Lock size={22} />}
                       </span>
-                      {cur && <span className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-xl bg-black px-3 py-1.5 text-[12px] font-bold text-white dark:bg-white dark:text-black">Começar</span>}
+                      {cur && <span className="absolute -top-10 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-xl bg-black px-3 py-1.5 text-[12px] font-bold text-white dark:bg-white dark:text-black">Começar</span>}
                     </motion.button>
                   );
                 })}

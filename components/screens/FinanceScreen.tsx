@@ -1,7 +1,8 @@
 'use client';
 import { useSticky } from '@/lib/sticky';
 
-import { ArrowDownLeft, ArrowUpRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Plus, Trash2, FileDown } from 'lucide-react';
+import { openImport } from '@/components/v6/KeepImport';
 import { useTheme } from 'next-themes';
 import { useState } from 'react';
 import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, XAxis } from 'recharts';
@@ -52,9 +53,12 @@ export function FinanceScreen() {
         subtitle={MONTHS[now.getMonth()]}
         back
         actions={
-          <IconButton label={area === 'vault' ? 'Novo item' : 'Novo lançamento'} onClick={() => openSheet(area === 'vault' ? 'vaultItem' : 'expense')}>
-            <Plus size={20} />
-          </IconButton>
+          <div className="flex gap-2">
+            {area !== 'vault' && <IconButton label="Importar do Keep" onClick={() => openImport()}><FileDown size={19} /></IconButton>}
+            <IconButton label={area === 'vault' ? 'Novo item' : 'Novo lançamento'} onClick={() => openSheet(area === 'vault' ? 'vaultItem' : 'expense')}>
+              <Plus size={20} />
+            </IconButton>
+          </div>
         }
       />
       <div className="mb-6">
@@ -155,15 +159,15 @@ export function FinanceScreen() {
                     {t.category} · {fmtDay(t.occurredOn)} · {t.scope === 'shared' ? 'Nossa' : 'Individual'}
                   </p>
                 </div>
-                <p className={cn('text-[15px] font-semibold tabular-nums', t.type === 'income' && 'text-emerald-600 dark:text-emerald-400')}>
+                <p className={cn('shrink-0 text-right text-[15px] font-semibold tabular-nums', t.type === 'income' && 'text-emerald-600 dark:text-emerald-400')}>
                   {t.type === 'income' ? '+' : '−'}
                   {money(t.amount)}
                 </p>
-                {t.createdBy === me.id && (
-                  <button aria-label="Excluir" onClick={() => window.confirm('Excluir este lançamento?') && remove('transactions', t.id)} className="grid h-7 w-7 place-items-center rounded-full muted">
+                {t.createdBy === me.id ? (
+                  <button aria-label="Excluir" onClick={() => window.confirm('Excluir este lançamento?') && remove('transactions', t.id)} className="-mr-1 grid h-7 w-7 shrink-0 place-items-center rounded-full muted">
                     <Trash2 size={14} />
                   </button>
-                )}
+                ) : <span className="-mr-1 w-7 shrink-0" />}
               </div>
             );
           })}

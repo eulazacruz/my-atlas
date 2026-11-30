@@ -326,7 +326,7 @@ export function DutySettings() {
   useEffect(() => setCfg(readDuty()), []);
   const upd = (c: DutyCfg) => { setCfg(c); try { localStorage.setItem(DUTY_KEY, JSON.stringify(c)); } catch { /* noop */ } window.dispatchEvent(new Event('atlas:duty-cfg')); };
   return (
-    <Section title="Compromissos obrigatórios">
+    <Section className="mt-7" title="Compromissos obrigatórios">
       <Glass className="space-y-4 p-4">
         <div className="flex items-center gap-3">
           <div className="flex-1"><p className="text-[15px] font-medium">Check-in de humor</p><p className="text-[12px] muted">Toca como alarme e só para quando você registrar humor e sentimento.</p></div>

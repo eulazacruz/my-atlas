@@ -31,6 +31,8 @@ interface AtlasNativePlugin {
   stopAlarm(): Promise<void>;
   alarmState(): Promise<{ ringing: boolean; id?: string }>;
   alarmSounds(): Promise<{ sounds: { title: string; uri: string }[] }>;
+  getSharedText(): Promise<{ text?: string }>;
+  readClipboard(): Promise<{ text?: string }>;
   previewSound(o: { uri: string; short?: boolean }): Promise<void>;
   stopPreview(): Promise<void>;
   openAlarmSettings(opts: { which: 'exact' | 'fullscreen' }): Promise<void>;

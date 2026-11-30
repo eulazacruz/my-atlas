@@ -197,6 +197,29 @@ public class AtlasNativePlugin extends Plugin {
         call.resolve(r);
     }
 
+    /* ───────── Texto compartilhado (Keep → Enviar → Vivalo) ───────── */
+    public static String sharedText;
+
+    @PluginMethod
+    public void getSharedText(PluginCall call) {
+        JSObject r = new JSObject();
+        if (sharedText != null) { r.put("text", sharedText); sharedText = null; }
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void readClipboard(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(getContext());
+                if (t != null) r.put("text", t.toString());
+            }
+        } catch (Exception ignored) { }
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void alarmSounds(PluginCall call) {
         com.getcapacitor.JSArray arr = new com.getcapacitor.JSArray();

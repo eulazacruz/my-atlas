@@ -26,6 +26,7 @@ import { BoxBreathing } from './BoxBreathing';
 import { TabBar } from './TabBar';
 import { AlarmHost } from '@/components/v6/Alarm';
 import { DutyHost, DutySync, TaskProofHost } from '@/components/v6/Duty';
+import { KeepImportHost } from '@/components/v6/KeepImport';
 import { Setup } from '@/components/fx/Setup';
 import { UpdateGate } from '@/components/fx/UpdateGate';
 import { InstantWidgetSync } from '@/components/v6/Instants';
@@ -129,7 +130,7 @@ export function AppShell() {
   const Screen = SCREENS[view];
   return (
     <>
-      <main className="mx-auto max-w-2xl px-4 pb-36">
+      <main className="mx-auto max-w-2xl px-4 pb-36 [zoom:var(--ts,1)]">
         <motion.div
           key={view + (view === 'col' || view === 'tool' ? param ?? '' : '')}
           initial={TAB_VIEWS.includes(view) ? { opacity: 0, scale: 0.985 } : { opacity: 0, x: 42, scale: 0.99 }}
@@ -158,6 +159,7 @@ export function AppShell() {
       <DutySync />
       <DutyHost />
       <TaskProofHost />
+      <KeepImportHost />
       <Setup />
       <UpdateGate />
       <InstantWidgetSync />

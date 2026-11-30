@@ -25,12 +25,24 @@ public class MainActivity extends BridgeActivity {
         createChannels();
         applyImmersive();
         handleAlarm(getIntent());
+        handleShare(getIntent());
+    }
+
+    /** Texto compartilhado de outro app (ex.: nota do Keep): guarda e avisa a página. */
+    void handleShare(android.content.Intent intent) {
+        if (intent == null || !android.content.Intent.ACTION_SEND.equals(intent.getAction())) return;
+        String t = intent.getStringExtra(android.content.Intent.EXTRA_TEXT);
+        String s = intent.getStringExtra(android.content.Intent.EXTRA_SUBJECT);
+        if (t == null) return;
+        AtlasNativePlugin.sharedText = (s != null && !t.startsWith(s) ? s + "\n" : "") + t;
+        try { if (getBridge() != null) getBridge().triggerWindowJSEvent("atlas:share"); } catch (Exception ignored) { }
     }
 
     @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         handleAlarm(intent);
+        handleShare(intent);
     }
 
     /** Alarme tocando: acende a tela por cima do bloqueio e avisa o app. */

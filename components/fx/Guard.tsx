@@ -128,7 +128,9 @@ export function TextScale() {
   const { prefs } = usePrefs();
   useEffect(() => {
     const s = prefs.textScale || 1;
-    (document.body.style as CSSStyleDeclaration & { zoom: string }).zoom = s === 1 ? '' : String(s);
+    // Só o conteúdo rolável aumenta: zoom no body desloca tudo que é fixo (ilha, abas, folhas) para a direita
+    (document.body.style as CSSStyleDeclaration & { zoom: string }).zoom = '';
+    document.documentElement.style.setProperty('--ts', String(s));
   }, [prefs.textScale]);
   return null;
 }

@@ -594,7 +594,7 @@ public class AtlasNativePlugin extends Plugin {
         try {
             if (call.getBoolean("start", false)) {
                 if (c.recording()) { call.resolve(); return; }
-                c.startRecording(call.getInt("res", 1080), call.getInt("bitrate", 20), call.getBoolean("hevc", false));
+                c.startRecording(call.getInt("res", 1080), call.getInt("bitrate", 20), call.getBoolean("hevc", false), call.getString("mode", "auto"));
                 call.resolve();
             } else {
                 Uri u = c.stopRecording();

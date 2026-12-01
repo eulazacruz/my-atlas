@@ -114,7 +114,7 @@ function Board({ init, onExit }: { init: Session<LudoState>; onExit: () => void 
             <motion.button key={`${pc.p}-${pc.i}`} disabled={!movable} onClick={() => doMove(pc.i)} initial={false}
               animate={{ left: `${(pc.cell[1] + 0.5) * C + off}%`, top: `${(pc.cell[0] + 0.5) * C - off}%`, scale: movable ? [1, 1.18, 1] : pc.pos === 56 ? 0.7 : 1 }}
               transition={{ left: { type: 'spring', stiffness: 260, damping: 22 }, top: { type: 'spring', stiffness: 260, damping: 22 }, scale: movable ? { repeat: Infinity, duration: 0.9 } : { duration: 0.2 } }}
-              className="absolute z-10 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full" style={{ width: `${C * 0.86}%`, height: `${C * 0.86}%`, background: `radial-gradient(circle at 35% 30%, #fff8, ${HEX[pc.color]} 45%, ${HEX[pc.color]})`, boxShadow: movable ? `0 0 0 3px #fff, 0 0 0 5px ${HEX[pc.color]}, 0 4px 10px rgba(0,0,0,.4)` : '0 2px 0 rgba(0,0,0,.25), 0 3px 6px rgba(0,0,0,.3)', border: '2px solid #fff' }} />
+              className="absolute z-10 grid place-items-center rounded-full" style={{ x: '-50%', y: '-50%', width: `${C * 0.86}%`, height: `${C * 0.86}%`, background: `radial-gradient(circle at 35% 30%, #fff8, ${HEX[pc.color]} 45%, ${HEX[pc.color]})`, boxShadow: movable ? `0 0 0 3px #fff, 0 0 0 5px ${HEX[pc.color]}, 0 4px 10px rgba(0,0,0,.4)` : '0 2px 0 rgba(0,0,0,.25), 0 3px 6px rgba(0,0,0,.3)', border: '2px solid #fff' }} />
           );
         })}
       </div>

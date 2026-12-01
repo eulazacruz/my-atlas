@@ -44,7 +44,7 @@ public class CamRecorder {
     public CamRecorder(Context c) { ctx = c.getApplicationContext(); }
     public void setLevel(Level l) { level = l; }
 
-    public Surface start(int w, int h, int fps, int bitrate, boolean hevc, String name) throws Exception {
+    public Surface start(int w, int h, int fps, int bitrate, boolean hevc, String name, int hint) throws Exception {
         stopMeter();
         String mime = hevc && supports(MediaFormat.MIMETYPE_VIDEO_HEVC, w, h) ? MediaFormat.MIMETYPE_VIDEO_HEVC : MediaFormat.MIMETYPE_VIDEO_AVC;
         MediaFormat vf = MediaFormat.createVideoFormat(mime, w, h);
@@ -75,6 +75,7 @@ public class CamRecorder {
         uri = cr.insert(Build.VERSION.SDK_INT >= 29 ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cv);
         pfd = cr.openFileDescriptor(uri, "rw");
         muxer = new MediaMuxer(pfd.getFileDescriptor(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        try { muxer.setOrientationHint(((hint % 360) + 360) % 360); } catch (Exception ignored) { }
         vTrack = aTrack = -1; muxing = false; running = true; t0 = System.nanoTime();
         startAudio();
         vThread = new Thread(() -> drain(video, true), "cam-video");

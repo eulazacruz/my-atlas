@@ -38,6 +38,41 @@ export function DominoGame() {
   return <Lobby game="domino" emoji="🁫" onStart={start} onResume={resume} options={{ seats: [2, 4], teams: true }} />;
 }
 
+/* ───── layout em cobra ───── */
+interface SnakeItem { key: string; x: number; y: number; t: Tile; v: boolean }
+function layoutSnake(chain: { t: Tile; side: string }[], W: number, u: number) {
+  if (!chain.length) return { items: [] as SnakeItem[], w: 0, h: 0 };
+  const items: (SnakeItem & { w: number; h: number })[] = [];
+  const si = Math.max(0, chain.findIndex((c) => c.side === 'S'));
+  const c0 = chain[si].t, d0 = c0[0] === c0[1];
+  const cw = d0 ? u : 2 * u, ch = d0 ? 2 * u : u;
+  items.push({ key: `c${si}`, x: -cw / 2, y: -ch / 2, w: cw, h: ch, t: c0, v: d0 });
+  const half = W / 2 - 14;
+  const arm = (list: { near: number; far: number; k: number }[], dir0: 1 | -1, vdir: 1 | -1) => {
+    let x = dir0 * cw / 2, y = 0, dir = dir0, turned = false;
+    for (const { near, far, k } of list) {
+      // carroça logo depois da curva fica deitada, para não encostar na pedra da curva
+      const dbl = near === far && !turned, len = dbl ? u : 2 * u;
+      turned = false;
+      const out = dir > 0 ? x + len + u > half : x - len - u < -half;
+      if (out) {
+        const tx = dir > 0 ? x : x - u, ty = vdir > 0 ? y - u / 2 : y + u / 2 - 2 * u;
+        items.push({ key: `c${k}`, x: tx, y: ty, w: u, h: 2 * u, t: vdir > 0 ? [near, far] : [far, near], v: true });
+        y += vdir * 2 * u; x = dir > 0 ? x + u : x - u; dir = -dir as 1 | -1; turned = true;
+        continue;
+      }
+      const tw = dbl ? u : 2 * u, th = dbl ? 2 * u : u;
+      items.push({ key: `c${k}`, x: dir > 0 ? x : x - len, y: y - th / 2, w: tw, h: th, t: dir > 0 ? [near, far] : [far, near], v: dbl });
+      x += dir * len;
+    }
+  };
+  arm(chain.slice(si + 1).map((c, i) => ({ near: c.t[0], far: c.t[1], k: si + 1 + i })), 1, 1);
+  arm(chain.slice(0, si).map((c, i) => ({ near: c.t[1], far: c.t[0], k: i })).reverse(), -1, -1);
+  const minX = Math.min(...items.map((i) => i.x)), maxX = Math.max(...items.map((i) => i.x + i.w));
+  const minY = Math.min(...items.map((i) => i.y)), maxY = Math.max(...items.map((i) => i.y + i.h));
+  return { items: items.map((i) => ({ ...i, x: i.x - minX, y: i.y - minY })), w: maxX - minX, h: maxY - minY };
+}
+
 /* ───── peça ───── */
 const PIP: Record<number, [number, number][]> = { 0: [], 1: [[50, 50]], 2: [[27, 27], [73, 73]], 3: [[25, 25], [50, 50], [75, 75]], 4: [[27, 27], [73, 27], [27, 73], [73, 73]], 5: [[25, 25], [75, 25], [50, 50], [25, 75], [75, 75]], 6: [[27, 22], [73, 22], [27, 50], [73, 50], [27, 78], [73, 78]] };
 function Half({ n }: { n: number }) {
@@ -47,7 +82,7 @@ export function Bone({ t, vertical, size = 30, hidden, glow, onClick, dim }: { t
   const w = vertical ? size : size * 2, h = vertical ? size * 2 : size;
   return (
     <motion.button type="button" onClick={onClick} disabled={!onClick} whileTap={onClick ? { scale: 0.9 } : undefined} animate={glow ? { y: [0, -5, 0] } : { y: 0 }} transition={glow ? { repeat: Infinity, duration: 1.1 } : undefined}
-      className={cn('relative flex shrink-0 overflow-hidden rounded-[6px]', vertical ? 'flex-col' : 'flex-row', dim && 'opacity-40')}
+      className={cn('relative flex shrink-0 overflow-hidden rounded-[6px]', vertical ? 'flex-col' : 'flex-row', dim && 'brightness-[.72] saturate-50')}
       style={{ width: w, height: h, background: hidden ? 'linear-gradient(135deg,#1f2937,#111827)' : 'linear-gradient(160deg,#fffef8,#efe9d8)', boxShadow: glow ? `0 0 0 2px ${EMERALD}, 0 6px 14px rgba(0,0,0,.35)` : '0 2px 0 rgba(0,0,0,.25), 0 4px 10px rgba(0,0,0,.22)', border: '1px solid rgba(0,0,0,.12)' }}>
       {!hidden && <>
         <span className="flex-1"><Half n={t[0]} /></span>
@@ -90,23 +125,11 @@ function Table({ init, onExit }: { init: Session<DomState>; onExit: () => void }
     else setPick(i);
   };
 
-  // mesa: a corrente se ajusta à largura (escala) e quebra em fileiras em zigue-zague
+  // mesa: corrente em cobra, saindo do centro para os dois lados e dobrando nas bordas (como numa mesa de verdade)
   const [w, setW] = useState(360);
   useEffect(() => { const ro = new ResizeObserver(() => setW(tableRef.current?.clientWidth ?? 360)); if (tableRef.current) ro.observe(tableRef.current); return () => ro.disconnect(); }, []);
-  const size = Math.max(16, Math.min(28, Math.floor((w - 24) / 13)));
-  const rows = useMemo(() => {
-    const out: { t: Tile; v: boolean }[][] = [[]];
-    let width = 0;
-    const max = w - 24;
-    s.chain.forEach((c) => {
-      const dbl = c.t[0] === c.t[1];
-      const tw = dbl ? size + 3 : size * 2 + 3;
-      if (width + tw > max) { out.push([]); width = 0; }
-      out[out.length - 1].push({ t: c.t, v: dbl });
-      width += tw;
-    });
-    return out;
-  }, [s.chain, size, w]);
+  const u = Math.max(16, Math.min(26, Math.floor(w / 15)));
+  const snake = useMemo(() => layoutSnake(s.chain, w, u), [s.chain, w, u]);
 
   const teamNames = s.players.length === 4 ? [`${s.players[0].name} & ${s.players[2].name}`, `${s.players[1].name} & ${s.players[3].name}`] : s.players.map((p) => p.name);
   const others = s.players.map((_, i) => i).filter((i) => i !== viewer);
@@ -127,17 +150,15 @@ function Table({ init, onExit }: { init: Session<DomState>; onExit: () => void }
         ))}
       </div>
       {/* mesa */}
-      <div ref={tableRef} className="relative flex min-h-[260px] flex-col items-center justify-center gap-2 overflow-hidden rounded-[22px] p-3 shadow-inner" style={{ background: 'radial-gradient(ellipse at center, #1f7a4d, #0f4a2e)' }}>
+      <div ref={tableRef} className="relative flex min-h-[300px] flex-col items-center justify-center overflow-hidden rounded-[22px] p-3" style={{ background: 'radial-gradient(ellipse at center, #1f7a4d, #0f4a2e)', boxShadow: 'inset 0 0 0 6px #6b4423, inset 0 0 0 8px #3d2612, inset 0 10px 40px rgba(0,0,0,.45)' }}>
         {!s.chain.length && <p className="text-[13px] font-medium text-white/70">{s.round === 1 ? 'Começa quem tem a maior carroça' : 'Quem bateu começa'}</p>}
-        {rows.map((r, ri) => (
-          <div key={ri} className={cn('flex items-center gap-[3px]', ri % 2 === 1 && 'flex-row-reverse')}>
-            {(ri % 2 === 1 ? r.map((x) => ({ ...x, t: [x.t[1], x.t[0]] as Tile })) : r).map((x, k) => (
-              <motion.div key={`${ri}-${k}-${x.t.join()}`} initial={{ scale: 0.4, opacity: 0, rotate: -20 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 320, damping: 20 }}>
-                <Bone t={x.t} vertical={x.v} size={size} />
-              </motion.div>
-            ))}
-          </div>
-        ))}
+        <div className="relative" style={{ width: snake.w, height: snake.h }}>
+          {snake.items.map((x) => (
+            <motion.div key={x.key} className="absolute" style={{ left: x.x, top: x.y }} initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 320, damping: 22 }}>
+              <Bone t={x.t} vertical={x.v} size={u} />
+            </motion.div>
+          ))}
+        </div>
         {s.players.length === 2 && <span className="absolute bottom-2 right-3 text-[11px] font-semibold text-white/70">Monte: {s.pile.length}</span>}
         <AnimatePresence>
           {pick != null && s.ends && (

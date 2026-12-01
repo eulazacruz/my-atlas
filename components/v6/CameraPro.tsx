@@ -69,9 +69,9 @@ interface Prefs {
   manualWb: boolean; kelvin: number; tint: number;
   manualFocus: boolean; focus: number; zoom: number;
   stab: boolean; flat: boolean; lut: string; lutBake: boolean; lutView: boolean;
-  peak: boolean; zebra: number; falseColor: boolean; grid: boolean; guide: 'off' | '239' | '185' | '916' | '45'; rotFix: number;
+  peak: boolean; zebra: number; falseColor: boolean; grid: boolean; guide: 'off' | '239' | '185' | '916' | '45'; rotB: number; rotF: number; aspect: 'auto' | 'v' | 'h';
 }
-const DEF: Prefs = { res: 1080, fps: 30, bitrate: 20, hevc: false, manualExp: false, iso: 100, shutter: 60, ev: 0, manualWb: false, kelvin: 5600, tint: 0, manualFocus: false, focus: 0, zoom: 1, stab: true, flat: false, lut: 'none', lutBake: true, lutView: true, peak: false, zebra: 0, falseColor: false, grid: true, guide: 'off', rotFix: 0 };
+const DEF: Prefs = { res: 1080, fps: 30, bitrate: 20, hevc: false, manualExp: false, iso: 100, shutter: 60, ev: 0, manualWb: false, kelvin: 5600, tint: 0, manualFocus: false, focus: 0, zoom: 1, stab: true, flat: false, lut: 'none', lutBake: true, lutView: true, peak: false, zebra: 0, falseColor: false, grid: true, guide: 'off', rotB: 0, rotF: 0, aspect: 'auto' };
 const PREF_KEY = 'vivalo:cam';
 const loadPrefs = (): Prefs => { try { return { ...DEF, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; } catch { return DEF; } };
 
@@ -120,6 +120,7 @@ function CameraPro({ onClose }: { onClose: () => void }) {
   const pref = useRef(p); pref.current = p;
   const [caps, setCaps] = useState<CamCaps>({});
   const [lenses, setLenses] = useState<CamLens[]>([]);
+  const lensesRef = useRef<CamLens[]>([]); lensesRef.current = lenses;
   const [perm, setPerm] = useState<'ask' | 'ok' | 'denied'>('ask');
   const [err, setErr] = useState('');
   const [live, setLive] = useState<{ iso?: number; shutterNs?: number; focus?: number }>({});
@@ -135,6 +136,7 @@ function CameraPro({ onClose }: { onClose: () => void }) {
   const [userLuts, setUserLuts] = useState<UserLut[]>(loadUserLuts);
   const [msg, setMsg] = useState('');
   const recStart = useRef(0);
+  const recLand = useRef(false);
   const opened = useRef(false);
 
   const flash = (m: string) => { setMsg(m); window.setTimeout(() => setMsg((x) => (x === m ? '' : x)), 2600); };
@@ -151,12 +153,13 @@ function CameraPro({ onClose }: { onClose: () => void }) {
     return () => { document.documentElement.classList.remove('cam-on'); st.remove(); AtlasNative.keepAwake({ on: false }).catch(() => {}); };
   }, []);
 
+  const isFrontId = (id?: string) => !!id && lensesRef.current.find((l) => l.id === id)?.facing === 'front';
   const native = useCallback((pr: Prefs) => ({
     manualExp: pr.manualExp, iso: pr.iso, shutterNs: Math.round(1e9 / pr.shutter), ev: pr.ev,
     manualWb: pr.manualWb, kelvin: pr.kelvin, tint: pr.tint,
     manualFocus: pr.manualFocus, focus: pr.focus, zoom: pr.zoom,
     stab: pr.stab, flat: pr.flat, peak: pr.peak, zebra: pr.zebra, falseColor: pr.falseColor,
-    lutView: pr.lut !== 'none' && pr.lutView, lutBake: pr.lut !== 'none' && pr.lutBake, rotFix: pr.rotFix,
+    lutView: pr.lut !== 'none' && pr.lutView, lutBake: pr.lut !== 'none' && pr.lutBake, rotFix: isFrontId(pr.lens) ? pr.rotF : pr.rotB,
   }), []);
 
   const sendLut = useCallback(async (id: string) => {
@@ -190,7 +193,12 @@ function CameraPro({ onClose }: { onClose: () => void }) {
     add('camHist', ((h: { hist: number[]; over: number; under: number }) => setHist(h)) as never);
     add('camAudio', ((a: { rms: number; peak: number }) => setAudio(a.peak)) as never);
     add('camOrient', ((o: { deg: number }) => setDeg(o.deg)) as never);
-    add('camError', ((e: { message: string }) => setErr(e.message)) as never);
+    add('camError', ((e: { message: string }) => {
+      const pr = pref.current;
+      const l = lensesRef.current.find((x) => x.id === pr.lens);
+      if (l?.phys) { const m = lensesRef.current.find((x) => x.facing === 'back' && !x.phys); flash('Este celular não libera essa lente para outros apps'); update({ lens: m?.id }); pref.current = { ...pr, lens: m?.id }; window.setTimeout(() => openCam(), 300); return; }
+      setErr(e.message);
+    }) as never);
     const check = async (request: boolean) => {
       try {
         const r = await AtlasNative.camPermissions({ request });
@@ -236,7 +244,8 @@ function CameraPro({ onClose }: { onClose: () => void }) {
     haptic('medium');
     if (!rec) {
       try {
-        await AtlasNative.camRecord({ start: true, res: p.res, bitrate: p.bitrate, hevc: p.hevc });
+        await AtlasNative.camRecord({ start: true, res: p.res, bitrate: p.bitrate, hevc: p.hevc, mode: p.aspect });
+        recLand.current = deg === 90 || deg === 270;
         recStart.current = Date.now(); setElapsed(0); setRec(true); setParam(null); setSheet(null);
       } catch (e) { flash((e as Error).message || 'Não consegui gravar'); }
     } else {
@@ -280,9 +289,26 @@ function CameraPro({ onClose }: { onClose: () => void }) {
     } catch (e) { flash((e as Error).message || 'Não consegui ler esse .cube'); }
   };
 
-  const lensLabel = (l: CamLens) => (l.facing === 'front' ? 'Frontal' : l.mm ? `${l.mm}mm` : 'Traseira');
   const backs = lenses.filter((l) => l.facing === 'back');
   const front = lenses.find((l) => l.facing === 'front');
+  const main = backs.find((l) => !l.phys) ?? backs[0];
+  const onFront = !!front && p.lens === front.id;
+  const onMain = !p.lens || p.lens === main?.id;
+  const fmtZ = (z: number) => (z < 1 ? `${z.toFixed(1).replace('.', ',').replace(/^0/, '')}×` : `${Math.round(z)}×`);
+  const lensChips = (() => {
+    const out: { key: string; label: string; on: boolean; act: () => void }[] = [];
+    if (onFront) return out;
+    const zMin = caps.zoomMin ?? 1, zMax = caps.zoomMax ?? 1;
+    const setZ = (z: number) => () => { haptic('light'); if (onMain) update({ zoom: z }); else reopen({ lens: main?.id, zoom: z }); };
+    if (onMain && zMin < 0.95) out.push({ key: 'zmin', label: fmtZ(zMin <= 0.55 ? 0.5 : zMin), on: Math.abs(p.zoom - zMin) < 0.05, act: setZ(zMin) });
+    out.push({ key: 'z1', label: '1×', on: onMain && Math.abs(p.zoom - 1) < 0.05, act: setZ(1) });
+    if (onMain) [2, 3, 5, 10].filter((z) => zMax >= z && (z !== 3 || zMax < 5)).slice(0, 2).forEach((z) => out.push({ key: `z${z}`, label: `${z}×`, on: Math.abs(p.zoom - z) < 0.05, act: setZ(z) }));
+    const mm = main?.mm || 26;
+    backs.filter((l) => l.id !== main?.id && l.mm && Math.abs(l.mm - mm) > 3)
+      .filter((l) => !(zMin < 0.95 && l.mm < mm))
+      .forEach((l) => out.push({ key: l.id, label: `${l.mm}mm`, on: p.lens === l.id, act: () => reopen({ lens: l.id, zoom: 1 }) }));
+    return out;
+  })();
   const rot = { transform: `rotate(${-deg}deg)`, transition: 'transform .3s' };
 
   const isoShown = p.manualExp ? p.iso : live.iso;
@@ -294,6 +320,7 @@ function CameraPro({ onClose }: { onClose: () => void }) {
       {/* área de toque da prévia */}
       <div className="absolute inset-0" onPointerUp={tapFocus}>
         {p.grid && <div className="pointer-events-none absolute inset-x-0 top-1/2 aspect-[9/16] w-full -translate-y-1/2 opacity-40" style={{ backgroundImage: 'linear-gradient(to right, transparent calc(33.33% - .5px), #fff calc(33.33% - .5px), #fff calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), #fff calc(66.66% - .5px), #fff calc(66.66% + .5px), transparent calc(66.66% + .5px)), linear-gradient(to bottom, transparent calc(33.33% - .5px), #fff calc(33.33% - .5px), #fff calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), #fff calc(66.66% - .5px), #fff calc(66.66% + .5px), transparent calc(66.66% + .5px))' }} />}
+        <RecArea aspect={p.aspect} land={rec ? recLand.current : deg === 90 || deg === 270} />
         {p.guide !== 'off' && <Guide kind={p.guide} land={deg === 90 || deg === 270} />}
         <AnimatePresence>
           {focusPt && (
@@ -310,6 +337,9 @@ function CameraPro({ onClose }: { onClose: () => void }) {
           <button disabled={rec} onClick={() => setSheet(sheet === 'format' ? null : 'format')} className="rounded-full bg-white/10 px-3 py-1.5 text-[12px] font-semibold backdrop-blur disabled:opacity-60">
             {p.res >= 2160 ? '4K' : p.res >= 1080 ? '1080p' : '720p'} · {p.fps} · {p.hevc ? 'HEVC' : 'H.264'} · {p.bitrate}Mb
           </button>
+          <button disabled={rec} onClick={() => { haptic('light'); update({ aspect: p.aspect === 'auto' ? 'v' : p.aspect === 'v' ? 'h' : 'auto' }); }} className="rounded-full bg-white/10 px-3 py-1.5 text-[12px] font-bold backdrop-blur disabled:opacity-60">
+            {p.aspect === 'auto' ? 'Auto' : p.aspect === 'v' ? '9:16' : '16:9'}
+          </button>
           <div className="flex-1" />
           {rec ? (
             <div className="flex items-center gap-1.5 rounded-full bg-[#ff3b30] px-3 py-1.5 text-[13px] font-bold"><span className="h-2 w-2 animate-pulse rounded-full bg-white" />{fmtTime(elapsed)}</div>
@@ -324,14 +354,16 @@ function CameraPro({ onClose }: { onClose: () => void }) {
       </div>
 
       {/* lentes */}
-      {lenses.length > 1 && !rec && (
+      {!rec && (
         <div className="absolute inset-x-0 flex justify-center gap-2" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 214px)' }}>
-          {backs.map((l) => (
-            <button key={l.id} onClick={() => reopen({ lens: l.id, zoom: 1 })} className={cn('rounded-full px-3 py-1.5 text-[12px] font-bold backdrop-blur', (p.lens ?? backs[0]?.id) === l.id ? 'bg-[#FFD60A] text-black' : 'bg-black/50')}>
-              <span style={rot} className="inline-block">{lensLabel(l)}</span>
-            </button>
-          ))}
-          {front && <button onClick={() => reopen({ lens: p.lens === front.id ? backs[0]?.id : front.id, zoom: 1 })} className={cn('flex h-8 w-8 items-center justify-center rounded-full backdrop-blur', p.lens === front.id ? 'bg-[#FFD60A] text-black' : 'bg-black/50')} aria-label="Trocar câmera"><SwitchCamera className="h-4 w-4" style={rot} /></button>}
+          <div className="flex items-center gap-1 rounded-full bg-black/45 p-1 backdrop-blur">
+            {lensChips.map((c) => (
+              <button key={c.key} onClick={c.act} className={cn('grid h-9 min-w-9 place-items-center rounded-full px-2 text-[12px] font-bold', c.on ? 'bg-[#FFD60A] text-black' : 'text-white')}>
+                <span style={rot} className="inline-block">{c.label}</span>
+              </button>
+            ))}
+          </div>
+          {front && <button onClick={() => reopen({ lens: p.lens === front.id ? main?.id : front.id, zoom: 1 })} className={cn('flex h-11 w-11 items-center justify-center rounded-full backdrop-blur', p.lens === front.id ? 'bg-[#FFD60A] text-black' : 'bg-black/45')} aria-label="Trocar câmera"><SwitchCamera className="h-5 w-5" style={rot} /></button>}
         </div>
       )}
 
@@ -399,8 +431,8 @@ function CameraPro({ onClose }: { onClose: () => void }) {
               <Toggle label="Estabilização" on={p.stab} set={(v) => update({ stab: v })} />
               <Toggle label="Exposição manual (ISO + obturador)" hint={caps.manualSensor === false ? 'Este aparelho não libera controle manual: fica no automático' : undefined} on={p.manualExp} set={(v) => update({ manualExp: v })} />
               <div className="flex items-center justify-between py-2">
-                <div><p className="text-[14px] font-semibold">Imagem girada?</p><p className="text-[11.5px] opacity-60">Ajuste se a prévia aparecer de lado neste aparelho</p></div>
-                <button onClick={() => update({ rotFix: (p.rotFix + 90) % 360 })} className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-[12.5px] font-semibold"><RotateCw className="h-4 w-4" />{p.rotFix}°</button>
+                <div><p className="text-[14px] font-semibold">Imagem girada?</p><p className="text-[11.5px] opacity-60">Só se a imagem aparecer de lado ou de cabeça para baixo (vale para a câmera atual)</p></div>
+                <button onClick={() => update(onFront ? { rotF: (p.rotF + 90) % 360 } : { rotB: (p.rotB + 90) % 360 })} className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-[12.5px] font-semibold"><RotateCw className="h-4 w-4" />{onFront ? p.rotF : p.rotB}°</button>
               </div>
             </div>
           </Sheet>
@@ -409,9 +441,10 @@ function CameraPro({ onClose }: { onClose: () => void }) {
           <Sheet key="format" onClose={() => setSheet(null)} title="Formato de gravação">
             <Seg label="Resolução" value={String(p.res)} options={[['720', '720p'], ['1080', '1080p'], ...(caps.uhd ? [['2160', '4K'] as [string, string]] : [])]} set={(v) => reopen({ res: Number(v) })} />
             <Seg label="Quadros/s" value={String(p.fps)} options={(caps.fps?.length ? Array.from(new Set([24, 25, 30, 60].filter((f) => caps.fps!.includes(f) || f === 30))) : [24, 25, 30, 60]).map((f) => [String(f), String(f)] as [string, string])} set={(v) => reopen({ fps: Number(v) })} />
+            <Seg label="Proporção" value={p.aspect} options={[['auto', 'Auto (giro)'], ['v', 'Vertical 9:16'], ['h', 'Horizontal 16:9']]} set={(v) => update({ aspect: v as Prefs['aspect'] })} />
             <Seg label="Codec" value={p.hevc ? 'hevc' : 'avc'} options={[['avc', 'H.264'], ...(caps.hevc ? [['hevc', 'HEVC'] as [string, string]] : [])]} set={(v) => update({ hevc: v === 'hevc' })} />
             <Seg label="Bitrate" value={String(p.bitrate)} options={[['12', '12'], ['20', '20'], ['35', '35'], ['50', '50'], ['80', '80']]} set={(v) => update({ bitrate: Number(v) })} />
-            <p className="mt-2 text-[11.5px] opacity-60">Mb/s. Mais alto = mais qualidade e arquivos maiores. 4K e HEVC aparecem só se o aparelho suportar.</p>
+            <p className="mt-2 text-[11.5px] opacity-60">Auto: celular em pé grava vertical, deitado grava horizontal. Mb/s. Mais alto = mais qualidade e arquivos maiores. 4K e HEVC aparecem só se o aparelho suportar.</p>
           </Sheet>
         )}
       </AnimatePresence>
@@ -533,6 +566,18 @@ function Guide({ kind, land }: { kind: Prefs['guide']; land: boolean }) {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-1/2 aspect-[9/16] w-full -translate-y-1/2">
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border border-white/80" style={{ width: `${(w / fw) * 100}%`, height: `${(h / fh) * 100}%`, boxShadow: '0 0 0 2000px rgba(0,0,0,.35)' }} />
+    </div>
+  );
+}
+
+/** Escurece o que fica fora do vídeo: a prévia mostra o quadro inteiro (9:16 em pé). */
+function RecArea({ aspect, land }: { aspect: Prefs['aspect']; land: boolean }) {
+  const wantV = aspect === 'v' || (aspect === 'auto' && !land);
+  const full = wantV !== land;
+  if (full) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-1/2 aspect-[9/16] w-full -translate-y-1/2">
+      <div className="absolute inset-x-0 top-1/2 aspect-[16/9] w-full -translate-y-1/2 border-y border-white/70" style={{ boxShadow: '0 0 0 2000px rgba(0,0,0,.55)' }} />
     </div>
   );
 }

@@ -19,7 +19,7 @@ export interface Cutout {
   density: number;
 }
 
-export interface CamLens { id: string; facing: 'front' | 'back'; mm: number; manual: boolean }
+export interface CamLens { id: string; facing: 'front' | 'back'; mm: number; manual: boolean; phys?: boolean }
 export interface CamCaps {
   id?: string; manualSensor?: boolean; manualWb?: boolean; manualFocus?: boolean;
   isoMin?: number; isoMax?: number; expMin?: number; expMax?: number; evMin?: number; evMax?: number;
@@ -68,7 +68,7 @@ interface AtlasNativePlugin {
   camSet(o: Record<string, number | boolean>): Promise<void>;
   camLut(o: { data: string; size: number }): Promise<void>;
   camFocusAt(o: { x: number; y: number }): Promise<void>;
-  camRecord(o: { start: boolean; res?: number; bitrate?: number; hevc?: boolean }): Promise<{ uri?: string }>;
+  camRecord(o: { start: boolean; res?: number; bitrate?: number; hevc?: boolean; mode?: 'auto' | 'v' | 'h' }): Promise<{ uri?: string }>;
   camOpenVideo(o: { uri: string }): Promise<void>;
   addListener(event: 'camReady', cb: (e: CamCaps) => void): Promise<{ remove: () => void }>;
   addListener(event: 'camStatus', cb: (e: { iso?: number; shutterNs?: number; focus?: number; recording?: boolean; elapsed?: number }) => void): Promise<{ remove: () => void }>;

@@ -72,7 +72,7 @@ public class CamEngine {
     private final CamRecorder recorder;
     private OrientationEventListener orient;
     private volatile int deviceDeg = 0;
-    private int recRot = 0, outW = 1080, outH = 1920;
+    private int outW = 1080, outH = 1920;
     private long recStart = 0;
     private long lastHist = 0;
 
@@ -112,6 +112,21 @@ public class CamEngine {
                 if (caps != null) for (int k : caps) if (k == CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) manual = true;
                 o.put("manual", manual);
                 out.put(o);
+                if (Build.VERSION.SDK_INT >= 28 && face != null && face == CameraCharacteristics.LENS_FACING_BACK) {
+                    try {
+                        for (String pid : c.getPhysicalCameraIds()) {
+                            if (java.util.Arrays.asList(cm.getCameraIdList()).contains(pid)) continue;
+                            CameraCharacteristics pc = cm.getCameraCharacteristics(pid);
+                            float[] pfl = pc.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+                            SizeF ps = pc.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+                            if (pfl == null || pfl.length == 0 || ps == null) continue;
+                            JSObject q = new JSObject();
+                            q.put("id", pid); q.put("facing", "back"); q.put("phys", true); q.put("manual", false);
+                            q.put("mm", Math.round(pfl[0] * 43.27 / Math.hypot(ps.getWidth(), ps.getHeight())));
+                            out.put(q);
+                        }
+                    } catch (Exception ignored) { }
+                }
             }
         } catch (Exception ignored) { }
         return out;
@@ -423,12 +438,12 @@ public class CamEngine {
         if (st == null) return;
         try {
             CamGl.updateTex(st, texM);
-            int base = (sensorDeg() + rotFix) % 360;
+            int base = rotFix % 360;
             if (dispSurf != null && dispW > 0) {
                 gl.current(dispSurf);
                 gl.clear();
                 // prévia: quadro inteiro do sensor, em pé, cabendo na largura da tela
-                float aspect = (base % 180 == 0) ? (float) cap.getWidth() / cap.getHeight() : (float) cap.getHeight() / cap.getWidth();
+                float aspect = (base % 180 == 0) ? (float) cap.getHeight() / cap.getWidth() : (float) cap.getWidth() / cap.getHeight();
                 int vw = dispW, vh = Math.round(dispW / aspect);
                 if (vh > dispH) { vh = dispH; vw = Math.round(dispH * aspect); }
                 CamGl.Pass p = pass(base, aspect, true);
@@ -438,7 +453,7 @@ public class CamEngine {
             }
             if (encSurf != null) {
                 gl.current(encSurf);
-                CamGl.Pass r = pass((recRot + rotFix) % 360, (float) outW / outH, false);
+                CamGl.Pass r = pass(rotFix % 360, (float) outW / outH, false);
                 r.x = 0; r.y = 0; r.w = outW; r.h = outH;
                 gl.draw(r);
                 gl.swap(encSurf, Math.max(1, recorder.pts()));
@@ -452,7 +467,7 @@ public class CamEngine {
         p.rotDeg = rot;
         p.mirror = front() && preview;
         // proporção do quadro depois de girar
-        float fa = (rot % 180 == 0) ? (float) cap.getWidth() / cap.getHeight() : (float) cap.getHeight() / cap.getWidth();
+        float fa = (rot % 180 == 0) ? (float) cap.getHeight() / cap.getWidth() : (float) cap.getWidth() / cap.getHeight();
         if (fa > outAspect) { p.scaleX = outAspect / fa; p.scaleY = 1; } else { p.scaleX = 1; p.scaleY = fa / outAspect; }
         p.lut = preview ? lutView : lutBake;
         p.peak = preview && peak;
@@ -463,14 +478,17 @@ public class CamEngine {
     }
 
     /* ───── gravar ───── */
-    public void startRecording(int res, int bitrateMbps, boolean hevc) throws Exception {
-        boolean land = deviceDeg == 90 || deviceDeg == 270;
+    /** mode: "auto" (segue o giro do celular), "v" (vertical 9:16) ou "h" (horizontal 16:9). */
+    public void startRecording(int res, int bitrateMbps, boolean hevc, String mode) throws Exception {
+        int deg = deviceDeg;
+        boolean phoneLand = deg == 90 || deg == 270;
+        boolean wantV = "v".equals(mode) || (!"h".equals(mode) && !phoneLand);
+        boolean full = wantV != phoneLand; // quadro inteiro em pé no celular; senão recorta 16:9 "deitado" no celular
         int big = res >= 2160 ? 3840 : res >= 1080 ? 1920 : 1280, small = res >= 2160 ? 2160 : res >= 1080 ? 1080 : 720;
-        outW = land ? big : small; outH = land ? small : big;
-        int so = sensorDeg();
-        recRot = front() ? (so - deviceDeg + 360) % 360 : (so + deviceDeg) % 360;
+        outW = full ? small : big; outH = full ? big : small;
+        int hint = front() ? (360 - deg) % 360 : deg;
         String name = "Vivalo_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(new java.util.Date());
-        Surface s = recorder.start(outW, outH, fps, bitrateMbps * 1_000_000, hevc, name);
+        Surface s = recorder.start(outW, outH, fps, bitrateMbps * 1_000_000, hevc, name, hint);
         recStart = System.currentTimeMillis();
         glH.post(() -> encSurf = gl.window(s));
     }

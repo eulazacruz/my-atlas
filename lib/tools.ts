@@ -6,7 +6,10 @@ export const TOOL_META: Record<string, ToolMeta> = {
   /* Nós dois */
   social: { title: 'Nosso cantinho', hint: 'Instantes, timeline e mural', emoji: '📸', tab: 'home' },
   journey: { title: 'Jornada a Dois', hint: 'Conversas que aproximam', emoji: '🧭', tab: 'more' },
-  games: { title: 'Jogos', hint: 'Quiz, memória e Pet Run', emoji: '🎮', tab: 'more' },
+  games: { title: 'Jogos', hint: 'Ludo, dominó, xadrez e mais', emoji: '🎮', tab: 'more' },
+  musica: { title: 'Música', hint: 'Controle o que está tocando em qualquer app', emoji: '🎧', tab: 'more' },
+  iptv: { title: 'TV (IPTV)', hint: 'Sua lista de canais M3U', emoji: '📺', tab: 'more' },
+  camera: { title: 'Câmera Pro', hint: 'Controles manuais e LUTs', emoji: '🎥', tab: 'more' },
   livros: { title: 'Livros', hint: 'Leitor com capas, ouvir e modos', emoji: '📚', tab: 'more' },
   reclamacoes: { title: 'Reclame Aqui', hint: 'Reclamações do casal com prazo', emoji: '📢', tab: 'more' },
   wishlist: { title: 'Lista de desejos', hint: 'Reserve presentes em segredo', emoji: '🎁', tab: 'more' },

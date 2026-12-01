@@ -1,6 +1,6 @@
 'use client';
 import { useSubNav } from '@/components/providers/UIProvider';
-/* Jogos: Quanto você me conhece?, Quiz bíblico, Memória com fotos e Pet Run. */
+/* Jogos: Ludo, Dominó, Xadrez, Quanto você me conhece?, Quiz bíblico, Memória e Pet Run. */
 import { motion } from 'framer-motion';
 import { RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,9 +13,16 @@ import { celebrate, playSound, vibe } from '@/lib/fx';
 import { cn, firstName, ymd } from '@/lib/utils';
 import { Choice } from './MindPlus';
 import { Big, EMERALD, Fade, shuffle, useAtlasXp } from './kit';
+import dynamic from 'next/dynamic';
+const LudoGame = dynamic(() => import('./board/Ludo').then((m) => m.LudoGame), { ssr: false });
+const DominoGame = dynamic(() => import('./board/Domino').then((m) => m.DominoGame), { ssr: false });
+const ChessGame = dynamic(() => import('./board/Chess').then((m) => m.ChessGame), { ssr: false });
 
-type G = 'menu' | 'know' | 'quiz' | 'memory' | 'run';
+type G = 'menu' | 'know' | 'quiz' | 'memory' | 'run' | 'ludo' | 'domino' | 'chess';
 const GAMES = [
+  { id: 'ludo', emoji: '🎲', t: 'Ludo', h: 'Online, computador ou no mesmo celular' },
+  { id: 'domino', emoji: '🁫', t: 'Dominó', h: 'A dois ou em duplas, até 6 pontos' },
+  { id: 'chess', emoji: '♟️', t: 'Xadrez', h: 'Com relógio, dica e 4 níveis' },
   { id: 'know', emoji: '💞', t: 'Quanto você me conhece?', h: 'Acerte as respostas do seu amor' },
   { id: 'quiz', emoji: '📖', t: 'Quiz bíblico', h: 'Ganhe XP para o seu pet' },
   { id: 'memory', emoji: '🧠', t: 'Memória', h: 'Com as fotos de vocês' },
@@ -44,6 +51,9 @@ export function GamesTool() {
         {g === 'quiz' && <BibleQuiz />}
         {g === 'memory' && <Memory />}
         {g === 'run' && <AtlasRun />}
+        {g === 'ludo' && <LudoGame />}
+        {g === 'domino' && <DominoGame />}
+        {g === 'chess' && <ChessGame />}
       </div>
     );
   return (

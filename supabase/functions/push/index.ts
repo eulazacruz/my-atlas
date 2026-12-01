@@ -47,6 +47,7 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
   const cd = table === 'entries' && r.kind === 'complaint' ? (r.data ?? {}) : null;
   if (cd && type === 'UPDATE' && (cd.status === 'progress' || cd.status === 'resolved')) actor = cd.against;
   if (table === 'entries' && r.kind === 'task_proof' && type === 'UPDATE') actor = r.data?.approver ?? actor;
+  if (table === 'entries' && r.kind === 'match' && type === 'UPDATE') actor = r.data?.lastBy ?? actor;
   if (!actor) return null;
   const { data: who } = await sb.from('profiles').select('display_name, couple_id').eq('id', actor).single();
   if (!who?.couple_id) return null;
@@ -94,6 +95,18 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
       else if (st === prev) return null;
       else if (st === 'approved') { [title, body] = [`${name} aprovou sua tarefa ✅`, r.title]; to = r.created_by; }
       else if (st === 'rejected') { [title, body] = [`${name} devolveu a tarefa ↩️`, d.why ? `${r.title}: ${String(d.why).slice(0, 120)}` : r.title]; to = r.created_by; }
+      else return null;
+    } else if (r.kind === 'match') {
+      const G: Record<string, string> = { chess: 'xadrez ♟️', ludo: 'ludo 🎲', domino: 'dominó 🁫' };
+      const g = G[d.game] ?? 'jogo 🎮';
+      link = 'app.myatlas://action/tool/games';
+      if (type === 'INSERT') { if (!d.opponent || d.opponent === actor) return null; [title, body] = [`${name} te desafiou no ${g}`, d.prize ? `Valendo: ${String(d.prize).slice(0, 80)}` : 'Toque para jogar']; to = d.opponent; }
+      else if (d.status === 'done' && old?.data?.status !== 'done') {
+        const other = (d.seats ?? []).map((s: { id?: string }) => s?.id).find((id: string | undefined) => id && id !== actor && id !== 'bot');
+        if (!other) return null;
+        [title, body] = d.winnerId === actor ? [`${name} venceu no ${g} 🏆`, d.prize ? `Prêmio: ${String(d.prize).slice(0, 80)}` : 'Bora a revanche?'] : d.winnerId ? [`Você venceu no ${g}! 🏆`, d.prize ? `Prêmio: ${String(d.prize).slice(0, 80)}` : `${name} reconhece a derrota`] : [`Empate no ${g} 🤝`, 'Bora a revanche?'];
+        to = other;
+      } else if (d.turnId && d.turnId !== 'bot' && d.turnId !== actor && d.turnId !== old?.data?.turnId) { [title, body] = [`${name} jogou — sua vez no ${g}`, 'Toque para fazer sua jogada']; to = d.turnId; }
       else return null;
     } else if (r.kind === 'duty_miss') {
       [title, body] = r.title === 'humor' ? [`${name} adiou o check-in de humor 👀`, 'Manda uma mensagem pra saber como está'] : [`${name} adiou uma tarefa obrigatória 👀`, r.title];

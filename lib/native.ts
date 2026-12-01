@@ -19,6 +19,13 @@ export interface Cutout {
   density: number;
 }
 
+export interface CamLens { id: string; facing: 'front' | 'back'; mm: number; manual: boolean }
+export interface CamCaps {
+  id?: string; manualSensor?: boolean; manualWb?: boolean; manualFocus?: boolean;
+  isoMin?: number; isoMax?: number; expMin?: number; expMax?: number; evMin?: number; evMax?: number;
+  zoomMin?: number; zoomMax?: number; fps?: number[]; capW?: number; capH?: number; hevc?: boolean; uhd?: boolean; level?: number;
+}
+
 interface AtlasNativePlugin {
   getCutout(): Promise<Cutout>;
   updateWidgets(opts: { data: string }): Promise<void>;
@@ -34,6 +41,14 @@ interface AtlasNativePlugin {
   alarmState(): Promise<{ ringing: boolean; id?: string }>;
   alarmSounds(): Promise<{ sounds: { title: string; uri: string }[] }>;
   getSharedText(): Promise<{ text?: string }>;
+  mediaState(): Promise<MediaInfo>;
+  playTv(o: { channels: string; index: number }): Promise<void>;
+  httpText(o: { url: string; ua?: string }): Promise<{ status: number; text: string }>;
+  mediaControl(o: { action: 'play' | 'pause' | 'toggle' | 'next' | 'prev' | 'seek'; pos?: number }): Promise<void>;
+  openMediaAccess(): Promise<void>;
+  openApp(o: { package: string }): Promise<{ ok: boolean }>;
+  installedApps(o: { packages: string[] }): Promise<{ packages: string[] }>;
+  musicVolume(o?: { value?: number }): Promise<{ value: number; max: number }>;
   readClipboard(): Promise<{ text?: string }>;
   previewSound(o: { uri: string; short?: boolean }): Promise<void>;
   stopPreview(): Promise<void>;
@@ -45,10 +60,27 @@ interface AtlasNativePlugin {
   testIsland(opts: { title: string; body: string }): Promise<void>;
   listen(opts: { lang: string; prompt?: string }): Promise<{ results: string[] }>;
   driveToken(opts: { interactive: boolean }): Promise<{ token: string }>;
+  camPermissions(o?: { request?: boolean }): Promise<{ camera: boolean; mic: boolean }>;
+  camLenses(): Promise<{ lenses: CamLens[] }>;
+  camOpen(o: { id?: string; res: number; fps: number }): Promise<void>;
+  camClose(): Promise<void>;
+  camInfo(): Promise<CamCaps>;
+  camSet(o: Record<string, number | boolean>): Promise<void>;
+  camLut(o: { data: string; size: number }): Promise<void>;
+  camFocusAt(o: { x: number; y: number }): Promise<void>;
+  camRecord(o: { start: boolean; res?: number; bitrate?: number; hevc?: boolean }): Promise<{ uri?: string }>;
+  camOpenVideo(o: { uri: string }): Promise<void>;
+  addListener(event: 'camReady', cb: (e: CamCaps) => void): Promise<{ remove: () => void }>;
+  addListener(event: 'camStatus', cb: (e: { iso?: number; shutterNs?: number; focus?: number; recording?: boolean; elapsed?: number }) => void): Promise<{ remove: () => void }>;
+  addListener(event: 'camHist', cb: (e: { hist: number[]; over: number; under: number }) => void): Promise<{ remove: () => void }>;
+  addListener(event: 'camAudio', cb: (e: { rms: number; peak: number }) => void): Promise<{ remove: () => void }>;
+  addListener(event: 'camOrient', cb: (e: { deg: number }) => void): Promise<{ remove: () => void }>;
+  addListener(event: 'camError', cb: (e: { message: string }) => void): Promise<{ remove: () => void }>;
   addListener(event: 'ttsProgress', cb: (e: { index: number }) => void): Promise<{ remove: () => void }>;
   addListener(event: 'ttsEnd', cb: () => void): Promise<{ remove: () => void }>;
   addListener(event: 'alarm', cb: (e: { id: string }) => void): Promise<{ remove: () => void }>;
   addListener(event: 'volumeKey', cb: (e: { dir: number }) => void): Promise<{ remove: () => void }>;
+  addListener(event: 'media', cb: (e: MediaInfo) => void): Promise<{ remove: () => void }>;
 }
 export const AtlasNative = registerPlugin<AtlasNativePlugin>('AtlasNative');
 
@@ -248,3 +280,5 @@ export async function setDoNotDisturb(on: boolean): Promise<'ok' | 'permission' 
     return 'unsupported';
   }
 }
+
+export interface MediaInfo { granted: boolean; active?: boolean; package?: string; app?: string; title?: string; artist?: string; album?: string; duration?: number; art?: string; playing?: boolean; position?: number; speed?: number; canSeek?: boolean; at?: number }

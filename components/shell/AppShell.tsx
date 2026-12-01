@@ -27,6 +27,7 @@ import { TabBar } from './TabBar';
 import { AlarmHost } from '@/components/v6/Alarm';
 import { DutyHost, DutySync, TaskProofHost } from '@/components/v6/Duty';
 import { KeepImportHost } from '@/components/v6/KeepImport';
+import { MiniPlayer } from '@/components/v6/Music';
 import { Setup } from '@/components/fx/Setup';
 import { UpdateGate } from '@/components/fx/UpdateGate';
 import { InstantWidgetSync } from '@/components/v6/Instants';
@@ -160,6 +161,7 @@ export function AppShell() {
       <DutyHost />
       <TaskProofHost />
       <KeepImportHost />
+      <MiniPlayer />
       <Setup />
       <UpdateGate />
       <InstantWidgetSync />

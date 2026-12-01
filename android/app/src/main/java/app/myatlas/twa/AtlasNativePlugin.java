@@ -158,7 +158,103 @@ public class AtlasNativePlugin extends Plugin {
     /* ───────── Leitor de livros: botões de volume e tela sempre acesa ───────── */
     static AtlasNativePlugin instance;
     public static volatile boolean volumeKeys = false;
-    @Override public void load() { super.load(); instance = this; }
+    private app.myatlas.twa.media.MediaHub media;
+    @Override public void load() {
+        super.load(); instance = this;
+        media = new app.myatlas.twa.media.MediaHub(getContext(), o -> notifyListeners("media", o));
+        media.start();
+    }
+
+    /* ───────── TV (IPTV) ───────── */
+    @PluginMethod
+    public void playTv(PluginCall call) {
+        Intent i = new Intent(getContext(), app.myatlas.twa.tv.TvPlayerActivity.class);
+        i.putExtra("channels", call.getString("channels", "[]"));
+        i.putExtra("index", call.getInt("index", 0));
+        getActivity().startActivity(i);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void httpText(PluginCall call) {
+        String url = call.getString("url", "");
+        String ua = call.getString("ua", "Mozilla/5.0 (Linux; Android) Vivalo/7");
+        new Thread(() -> {
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(15000); c.setReadTimeout(60000);
+                c.setRequestProperty("User-Agent", ua);
+                c.setRequestProperty("Accept-Encoding", "gzip");
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) { String loc = c.getHeaderField("Location"); c.disconnect(); c = (java.net.HttpURLConnection) new java.net.URL(new java.net.URL(url), loc).openConnection(); c.setRequestProperty("User-Agent", ua); code = c.getResponseCode(); }
+                java.io.InputStream in = c.getInputStream();
+                if ("gzip".equalsIgnoreCase(c.getContentEncoding()) || url.endsWith(".gz")) in = new java.util.zip.GZIPInputStream(in);
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[65536]; int n; long total = 0;
+                while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); total += n; if (total > 60L * 1024 * 1024) break; }
+                in.close();
+                JSObject r = new JSObject();
+                r.put("status", code);
+                r.put("text", out.toString("UTF-8"));
+                call.resolve(r);
+            } catch (Exception e) { call.reject(e.getMessage() == null ? "erro de rede" : e.getMessage()); }
+        }).start();
+    }
+
+    /* ───────── Mini player universal ───────── */
+    @PluginMethod
+    public void mediaState(PluginCall call) { media.start(); call.resolve(media.state()); }
+
+    @PluginMethod
+    public void mediaControl(PluginCall call) {
+        media.control(call.getString("action", "toggle"), call.getLong("pos", 0L));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openMediaAccess(PluginCall call) {
+        try {
+            Intent i;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+                i.putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new android.content.ComponentName(getContext(), app.myatlas.twa.media.MediaListener.class).flattenToString());
+            } else i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            Intent i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("ok", media.openApp(call.getString("package", "")));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void installedApps(PluginCall call) {
+        JSObject r = new JSObject();
+        com.getcapacitor.JSArray out = new com.getcapacitor.JSArray();
+        JSONArray list = call.getArray("packages");
+        if (list != null) for (int i = 0; i < list.length(); i++) { String p = list.optString(i); if (media.installed(p)) out.put(p); }
+        r.put("packages", out);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void musicVolume(PluginCall call) {
+        if (call.hasOption("value")) media.setVolume(call.getInt("value", 0));
+        int[] v = media.volume();
+        JSObject r = new JSObject();
+        r.put("value", v[0]); r.put("max", v[1]);
+        call.resolve(r);
+    }
     public static void emitVolume(int dir) {
         if (instance == null) return;
         JSObject e = new JSObject();
@@ -417,6 +513,128 @@ public class AtlasNativePlugin extends Plugin {
     public void testIsland(PluginCall call) {
         app.myatlas.twa.island.IslandOverlay.show(getContext(), call.getString("title", "Teste da ilha"), call.getString("body", ""), "");
         call.resolve();
+    }
+
+
+    /* ───────── Câmera Pro ───────── */
+    private app.myatlas.twa.cam.CamEngine cam;
+    private app.myatlas.twa.cam.CamEngine cam() {
+        if (cam == null) cam = new app.myatlas.twa.cam.CamEngine(getActivity(), getBridge().getWebView(), (ev, o) -> notifyListeners(ev, o));
+        return cam;
+    }
+    private boolean granted(String p) { return androidx.core.content.ContextCompat.checkSelfPermission(getContext(), p) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+
+    @PluginMethod
+    public void camPermissions(PluginCall call) {
+        boolean c = granted(android.Manifest.permission.CAMERA), m = granted(android.Manifest.permission.RECORD_AUDIO);
+        if (call.getBoolean("request", false) && (!c || !m)) {
+            java.util.List<String> ps = new java.util.ArrayList<>(java.util.Arrays.asList(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO));
+            if (Build.VERSION.SDK_INT < 29) ps.add(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), ps.toArray(new String[0]), 9123);
+        }
+        JSObject o = new JSObject(); o.put("camera", c); o.put("mic", m); call.resolve(o);
+    }
+
+    @PluginMethod
+    public void camLenses(PluginCall call) { JSObject o = new JSObject(); o.put("lenses", cam().lenses()); call.resolve(o); }
+
+    @PluginMethod
+    public void camOpen(PluginCall call) {
+        if (!granted(android.Manifest.permission.CAMERA)) { call.reject("Permita o acesso à câmera."); return; }
+        try { cam().open(call.getString("id", ""), call.getInt("res", 1080), call.getInt("fps", 30)); call.resolve(); }
+        catch (Exception e) { call.reject(e.getMessage() == null ? "Não consegui abrir a câmera." : e.getMessage()); }
+    }
+
+    @PluginMethod
+    public void camClose(PluginCall call) {
+        try { if (cam != null) cam.close(); } catch (Exception ignored) { }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void camInfo(PluginCall call) { call.resolve(cam().caps()); }
+
+    @PluginMethod
+    public void camSet(PluginCall call) {
+        app.myatlas.twa.cam.CamEngine c = cam();
+        JSObject d = call.getData();
+        try {
+            if (d.has("manualExp")) c.manualExp = d.getBoolean("manualExp");
+            if (d.has("iso")) c.iso = d.getInt("iso");
+            if (d.has("shutterNs")) c.shutterNs = d.getLong("shutterNs");
+            if (d.has("ev")) c.ev = d.getInt("ev");
+            if (d.has("aeLock")) c.aeLock = d.getBoolean("aeLock");
+            if (d.has("manualWb")) c.manualWb = d.getBoolean("manualWb");
+            if (d.has("kelvin")) c.kelvin = d.getInt("kelvin");
+            if (d.has("tint")) c.tint = d.getInt("tint");
+            if (d.has("awbLock")) c.awbLock = d.getBoolean("awbLock");
+            if (d.has("manualFocus")) c.manualFocus = d.getBoolean("manualFocus");
+            if (d.has("focus")) c.focus = (float) d.getDouble("focus");
+            if (d.has("zoom")) c.zoom = (float) d.getDouble("zoom");
+            if (d.has("stab")) c.stab = d.getBoolean("stab");
+            if (d.has("flat")) c.flat = d.getBoolean("flat");
+            if (d.has("lutView")) c.lutView = d.getBoolean("lutView");
+            if (d.has("lutBake")) c.lutBake = d.getBoolean("lutBake");
+            if (d.has("peak")) c.peak = d.getBoolean("peak");
+            if (d.has("falseColor")) c.falseColor = d.getBoolean("falseColor");
+            if (d.has("zebra")) c.zebra = (float) d.getDouble("zebra");
+            if (d.has("rotFix")) c.rotFix = ((d.getInt("rotFix") % 360) + 360) % 360;
+            c.apply();
+            call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage() == null ? "Ajuste não suportado" : e.getMessage()); }
+    }
+
+    @PluginMethod
+    public void camLut(PluginCall call) {
+        try {
+            String b = call.getString("data", "");
+            int n = call.getInt("size", 0);
+            if (n < 2 || b.isEmpty()) { call.reject("LUT inválido"); return; }
+            byte[] rgb = Base64.decode(b, Base64.DEFAULT);
+            if (rgb.length != n * n * n * 3) { call.reject("LUT com tamanho errado"); return; }
+            cam().setLut(rgb, n);
+            call.resolve();
+        } catch (Exception e) { call.reject("Não consegui carregar o LUT"); }
+    }
+
+    @PluginMethod
+    public void camFocusAt(PluginCall call) {
+        cam().focusAt(call.getFloat("x", 0.5f), call.getFloat("y", 0.5f));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void camRecord(PluginCall call) {
+        app.myatlas.twa.cam.CamEngine c = cam();
+        try {
+            if (call.getBoolean("start", false)) {
+                if (c.recording()) { call.resolve(); return; }
+                c.startRecording(call.getInt("res", 1080), call.getInt("bitrate", 20), call.getBoolean("hevc", false));
+                call.resolve();
+            } else {
+                Uri u = c.stopRecording();
+                JSObject o = new JSObject();
+                if (u != null) o.put("uri", u.toString());
+                call.resolve(o);
+            }
+        } catch (Exception e) { call.reject(e.getMessage() == null ? "Não consegui gravar" : e.getMessage()); }
+    }
+
+    @PluginMethod
+    public void camOpenVideo(PluginCall call) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(Uri.parse(call.getString("uri", "")), "video/*");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) { call.reject("Nenhum app para abrir o vídeo"); }
+    }
+
+    @Override
+    protected void handleOnPause() {
+        try { if (cam != null && !cam.recording()) cam.close(); } catch (Exception ignored) { }
+        super.handleOnPause();
     }
 
     @Override

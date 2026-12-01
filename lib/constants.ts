@@ -171,6 +171,7 @@ export const DEFAULT_VAULT_PIN = '1234';
 export const HOME_SECTIONS = [
   { id: 'social', label: 'Nosso cantinho (instantes e timeline)' },
   { id: 'lang', label: 'Lição de idiomas do dia' },
+  { id: 'books', label: 'Leitura (livro atual e trecho do dia)' },
   { id: 'status', label: 'Status & Preciso de…' },
   { id: 'focus', label: '3 prioridades & modo foco' },
   { id: 'quick', label: 'Ações rápidas' },
@@ -179,7 +180,7 @@ export const HOME_SECTIONS = [
   { id: 'today', label: 'Hoje (agenda e tarefas)' },
   { id: 'body', label: 'Corpo & mente' },
   { id: 'sleep', label: 'Sono & cafeína' },
-  { id: 'pet', label: 'Atlas virtual' },
+  { id: 'pet', label: 'Pet virtual' },
   { id: 'word', label: 'Palavra do dia' },
   { id: 'faith', label: 'Fé do dia (devocional, pergunta)' },
   { id: 'house', label: 'Casa (finanças, compras, datas)' },

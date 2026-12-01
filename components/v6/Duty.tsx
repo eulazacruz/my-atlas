@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Camera, Check, ChevronRight, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAtlas } from '@/components/providers/AtlasProvider';
 import { useUI } from '@/components/providers/UIProvider';
 import { useEntries, useEntryActions } from '@/components/ui/Collection';
@@ -303,7 +304,7 @@ function Approve({ p, onClose, onDecide }: { p: Entry; onClose: () => void; onDe
   const url = usePhotoUrl(p.data.photo);
   const [why, setWhy] = useState('');
   const [no, setNo] = useState(false);
-  return (
+  return createPortal(
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[90] flex items-end bg-black/50 backdrop-blur-sm" onClick={onClose}>
       <motion.div initial={{ y: 400 }} animate={{ y: 0 }} exit={{ y: 400 }} transition={{ type: 'spring', stiffness: 380, damping: 36 }} className="glass-strong max-h-[92vh] w-full overflow-y-auto rounded-t-[32px] p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3"><p className="text-[20px] font-bold leading-tight tracking-tight">{p.title}</p><button onClick={onClose} className="muted"><X size={20} /></button></div>
@@ -315,7 +316,8 @@ function Approve({ p, onClose, onDecide }: { p: Entry; onClose: () => void; onDe
           <Button variant="primary" className="flex-1" onClick={() => onDecide(p, true)}>Aprovar ✅</Button>
         </div>
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 }
 

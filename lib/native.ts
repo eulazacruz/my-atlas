@@ -25,7 +25,9 @@ interface AtlasNativePlugin {
   hasFirebase(): Promise<{ value: boolean }>;
   setImmersive(opts: { enabled: boolean }): Promise<void>;
   setDnd(opts: { enabled: boolean }): Promise<{ value: string }>;
-  speak(opts: { parts: string[]; rate: number }): Promise<void>;
+  speak(opts: { parts: string[]; rate: number; lang?: string; pitch?: number }): Promise<void>;
+  setVolumeKeys(o: { on: boolean }): Promise<void>;
+  keepAwake(o: { on: boolean }): Promise<void>;
   stopSpeak(): Promise<void>;
   setAlarms(opts: { data: string }): Promise<{ exact: boolean; fullScreen: boolean }>;
   stopAlarm(): Promise<void>;
@@ -46,6 +48,7 @@ interface AtlasNativePlugin {
   addListener(event: 'ttsProgress', cb: (e: { index: number }) => void): Promise<{ remove: () => void }>;
   addListener(event: 'ttsEnd', cb: () => void): Promise<{ remove: () => void }>;
   addListener(event: 'alarm', cb: (e: { id: string }) => void): Promise<{ remove: () => void }>;
+  addListener(event: 'volumeKey', cb: (e: { dir: number }) => void): Promise<{ remove: () => void }>;
 }
 export const AtlasNative = registerPlugin<AtlasNativePlugin>('AtlasNative');
 

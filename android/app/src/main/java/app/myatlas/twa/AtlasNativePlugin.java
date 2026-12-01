@@ -140,15 +140,46 @@ public class AtlasNativePlugin extends Plugin {
     public void speak(PluginCall call) {
         JSONArray parts = call.getArray("parts");
         float rate = call.getFloat("rate", 1f);
+        float pitch = call.getFloat("pitch", 1f);
+        String lang = call.getString("lang", "pt-BR");
         withTts(() -> {
             tts.stop();
             tts.setSpeechRate(rate);
+            tts.setPitch(pitch);
+            try { tts.setLanguage(Locale.forLanguageTag(lang)); } catch (Exception ignored) { }
             ttsTotal = parts == null ? 0 : parts.length();
             for (int i = 0; i < ttsTotal; i++) {
                 tts.speak(parts.optString(i, ""), i == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, String.valueOf(i));
             }
             call.resolve();
         });
+    }
+
+    /* ───────── Leitor de livros: botões de volume e tela sempre acesa ───────── */
+    static AtlasNativePlugin instance;
+    public static volatile boolean volumeKeys = false;
+    @Override public void load() { super.load(); instance = this; }
+    public static void emitVolume(int dir) {
+        if (instance == null) return;
+        JSObject e = new JSObject();
+        e.put("dir", dir);
+        instance.notifyListeners("volumeKey", e);
+    }
+
+    @PluginMethod
+    public void setVolumeKeys(PluginCall call) {
+        volumeKeys = call.getBoolean("on", false);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void keepAwake(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        getActivity().runOnUiThread(() -> {
+            if (on) getActivity().getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getActivity().getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+        call.resolve();
     }
 
     @PluginMethod

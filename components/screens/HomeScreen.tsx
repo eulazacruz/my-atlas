@@ -3,6 +3,7 @@ import { homeAllowed, useModules } from '@/lib/modules';
 import { InstantsStrip } from '@/components/v6/Instants';
 import { ComplaintBanner } from '@/components/v6/Complaints';
 import { ProofBanner } from '@/components/v6/Duty';
+import { ReadingHomeCard } from '@/components/v6/Books';
 import dynamic from 'next/dynamic';
 const LangHomeCard = dynamic(() => import('@/components/v6/Lang').then((m) => m.LangHomeCard), { ssr: false });
 
@@ -111,6 +112,7 @@ export function HomeScreen() {
   const blocks: Record<HomeSectionId, JSX.Element | null> = {
     social: <Section><ProofBanner /><ComplaintBanner /><InstantsStrip /></Section>,
     lang: <Section><LangHomeCard /></Section>,
+    books: <Section><ReadingHomeCard /></Section>,
     status: (
       <>
       <Section title="Agora" action={<button onClick={() => navigate('couple')} className="text-[13px] font-medium muted">Preciso de…</button>}>

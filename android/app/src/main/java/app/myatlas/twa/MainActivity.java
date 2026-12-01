@@ -78,6 +78,17 @@ public class MainActivity extends BridgeActivity {
         visible = false;
     }
 
+    /** Leitor aberto: volume + / − passam a página em vez de mudar o volume. */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
+        int k = ev.getKeyCode();
+        if (AtlasNativePlugin.volumeKeys && (k == android.view.KeyEvent.KEYCODE_VOLUME_UP || k == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (ev.getAction() == android.view.KeyEvent.ACTION_DOWN && ev.getRepeatCount() % 3 == 0) AtlasNativePlugin.emitVolume(k == android.view.KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1);
+            return true;
+        }
+        return super.dispatchKeyEvent(ev);
+    }
+
     /** Saiu do app com alarme/compromisso tocando: volta para a tela em poucos segundos. */
     private final android.os.Handler back = new android.os.Handler(android.os.Looper.getMainLooper());
     @Override

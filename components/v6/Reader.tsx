@@ -25,9 +25,10 @@ export const THEMES = {
 } as const;
 type ThemeId = keyof typeof THEMES;
 const FONTS = [['original', 'Original'], ['serif', 'Serifa'], ['sans', 'Sem serifa']] as const;
-interface Prefs { theme: ThemeId; size: number; font: (typeof FONTS)[number][0]; line: number; wpm: number; rate: number; invertKeys: boolean }
+type Flip = 'folhear' | 'deslizar' | 'nenhum';
+interface Prefs { theme: ThemeId; size: number; font: (typeof FONTS)[number][0]; line: number; wpm: number; rate: number; invertKeys: boolean; flip: Flip; crop: boolean; margin: number }
 const PREF_KEY = 'my-atlas:reader';
-const readPrefs = (): Prefs => { try { return { theme: 'sepia', size: 100, font: 'original', line: 1.55, wpm: 220, rate: 1, invertKeys: false, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; } catch { return { theme: 'sepia', size: 100, font: 'original', line: 1.55, wpm: 220, rate: 1, invertKeys: false }; } };
+const readPrefs = (): Prefs => { try { return { theme: 'sepia', size: 100, font: 'original', line: 1.55, wpm: 220, rate: 1, invertKeys: false, flip: 'folhear', crop: true, margin: 1, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; } catch { return { theme: 'sepia', size: 100, font: 'original', line: 1.55, wpm: 220, rate: 1, invertKeys: false, flip: 'folhear', crop: true, margin: 1 }; } };
 const HL = { amarelo: '#FDE047', verde: '#86EFAC', azul: '#93C5FD', rosa: '#F9A8D4' } as const;
 
 /* ───── motor de página (EPUB ou PDF) ───── */
@@ -139,6 +140,8 @@ export function Reader({ book, onClose }: { book: Entry; onClose: () => void }) 
     return () => { window.removeEventListener('atlas:vol', on); window.removeEventListener('keydown', key); };
   });
 
+  useEffect(() => { if (status !== 'ready') return; const t = window.setTimeout(() => setChrome(false), 2600); return () => window.clearTimeout(t); }, [status]);
+
   const next = () => { activity.current = Date.now(); setSel(null); return engine.current?.next(); };
   const prev = () => { activity.current = Date.now(); setSel(null); return engine.current?.prev(); };
   function tapZone(x: number, w: number) {
@@ -177,14 +180,13 @@ export function Reader({ book, onClose }: { book: Entry; onClose: () => void }) 
       {/* página */}
       <div className="relative min-h-0 flex-1">
         {fmt === 'epub' ? (
-          <div ref={host} className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+44px)] top-[calc(var(--sat,env(safe-area-inset-top))+52px)] px-1" />
+          <div ref={host} className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+26px)] top-[calc(var(--sat,env(safe-area-inset-top))+14px)]" style={{ background: th.bg }} />
         ) : (
-          <div ref={host} className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+44px)] top-[calc(var(--sat,env(safe-area-inset-top))+52px)] flex items-center justify-center" onPointerDown={(e) => { (host.current as HTMLDivElement & { _x?: number })._x = e.clientX; }} onPointerUp={(e) => {
+          <div ref={host} className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+24px)] top-0 flex items-center justify-center pt-[var(--sat,env(safe-area-inset-top))]" style={{ background: '#fff', filter: prefs.theme === 'noite' || prefs.theme === 'preto' ? `invert(${prefs.theme === 'preto' ? 1 : 0.88}) hue-rotate(180deg)` : prefs.theme === 'sepia' ? 'sepia(0.32) brightness(0.97)' : undefined }} onPointerDown={(e) => { (host.current as HTMLDivElement & { _x?: number })._x = e.clientX; }} onPointerUp={(e) => {
             const s = (host.current as HTMLDivElement & { _x?: number })._x ?? e.clientX; const dx = e.clientX - s;
             if (Math.abs(dx) > 40) swipe(dx); else tapZone(e.clientX, window.innerWidth);
           }}>
-            <canvas ref={pdfCanvas} className="max-h-full max-w-full shadow-[0_2px_30px_rgba(0,0,0,0.25)]"
-              style={{ filter: prefs.theme === 'noite' || prefs.theme === 'preto' ? 'invert(0.9) hue-rotate(180deg)' : prefs.theme === 'sepia' ? 'sepia(0.35) brightness(0.98)' : undefined }} />
+            <canvas ref={pdfCanvas} className="max-h-full max-w-full" />
           </div>
         )}
         {status === 'loading' && (
@@ -224,7 +226,7 @@ export function Reader({ book, onClose }: { book: Entry; onClose: () => void }) 
           </motion.div>
         )}
       </AnimatePresence>
-      {!chrome && loc && mode === 'none' && <div className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+6px)] text-center text-[10.5px] opacity-40">{Math.round(loc.pct * 100)}%</div>}
+      {!chrome && loc && mode === 'none' && <div className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5px)] flex justify-between px-5 text-[10.5px] opacity-45"><span className="truncate">{loc.chapter ?? book.title}</span><span className="shrink-0 pl-3 tabular-nums">{loc.page ? `${loc.page}/${loc.pages}` : ''} {Math.round(loc.pct * 100)}%</span></div>}
 
       {/* seleção (grifar) */}
       <AnimatePresence>
@@ -246,6 +248,9 @@ export function Reader({ book, onClose }: { book: Entry; onClose: () => void }) 
             <Row label="Espaço entre linhas"><Step v={prefs.line.toFixed(2)} dec={() => setPrefs({ line: Math.max(1.1, +(prefs.line - 0.15).toFixed(2)) })} inc={() => setPrefs({ line: Math.min(2.4, +(prefs.line + 0.15).toFixed(2)) })} /></Row>
             <div className="mt-3 flex gap-2">{FONTS.map(([k, l]) => <button key={k} onClick={() => setPrefs({ font: k })} className={cn('h-10 flex-1 rounded-full text-[13px] font-semibold', prefs.font === k ? (ui ? 'bg-white text-black' : 'bg-black text-white') : 'opacity-60 ring-1 ring-current/20')} style={{ fontFamily: k === 'serif' ? 'Georgia, serif' : k === 'sans' ? 'Inter, system-ui' : undefined }}>{l}</button>)}</div>
           </> : <p className="mt-3 text-[12.5px] opacity-60">PDF mostra a página original, então tamanho e fonte não mudam. Use o tema para ler à noite.</p>}
+          <p className="mb-2 mt-5 text-[12px] font-semibold uppercase tracking-wider opacity-50">Virar página</p>
+          <div className="flex gap-2">{([['folhear', '📖 Folhear'], ['deslizar', '↔️ Deslizar'], ['nenhum', 'Sem efeito']] as const).map(([k, l]) => <button key={k} onClick={() => setPrefs({ flip: k })} className={cn('h-10 flex-1 rounded-full text-[13px] font-semibold', prefs.flip === k ? (ui ? 'bg-white text-black' : 'bg-black text-white') : 'opacity-60 ring-1 ring-current/20')}>{l}</button>)}</div>
+          {fmt === 'pdf' && <Row label="Preencher a tela (cortar margens)"><Toggle on={prefs.crop} set={(v) => setPrefs({ crop: v })} /></Row>}
           {isNative() && <Row label="Volume + volta a página"><Toggle on={prefs.invertKeys} set={(v) => setPrefs({ invertKeys: v })} /></Row>}
         </Panel>}
         {panel === 'modes' && <Panel ui={ui} bg={th.bg} onClose={() => setPanel('')} title="Modos de leitura">
@@ -269,11 +274,76 @@ export function Reader({ book, onClose }: { book: Entry; onClose: () => void }) 
   );
 }
 
+/* ───── efeito de virar página ───── */
+const EASE = 'cubic-bezier(.33,.05,.25,1)';
+/** PDF: um "retrato" da página atual se dobra sobre a lombada e revela a próxima por baixo. */
+function sheetFromCanvas(cv: HTMLCanvasElement, stage: HTMLElement) {
+  const r = cv.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+  const wrap = document.createElement('div');
+  Object.assign(wrap.style, { position: 'absolute', left: `${r.left - sr.left}px`, top: `${r.top - sr.top}px`, width: `${r.width}px`, height: `${r.height}px`, zIndex: '5', pointerEvents: 'none', transformStyle: 'preserve-3d' });
+  const copy = document.createElement('canvas');
+  copy.width = cv.width; copy.height = cv.height;
+  copy.getContext('2d')!.drawImage(cv, 0, 0);
+  Object.assign(copy.style, { width: '100%', height: '100%', display: 'block', backfaceVisibility: 'hidden', background: '#fff', boxShadow: '0 0 40px rgba(0,0,0,.25)' });
+  const back = document.createElement('div'); // verso do papel
+  Object.assign(back.style, { position: 'absolute', inset: '0', background: 'linear-gradient(90deg, #e6e6e6, #fafafa)', transform: 'rotateY(180deg)', backfaceVisibility: 'hidden' });
+  const sheen = document.createElement('div'); // luz e sombra da dobra
+  Object.assign(sheen.style, { position: 'absolute', inset: '0', opacity: '0', backfaceVisibility: 'hidden' });
+  wrap.append(copy, back, sheen);
+  stage.appendChild(wrap);
+  return { wrap, sheen };
+}
+async function playSheet(s: { wrap: HTMLDivElement; sheen: HTMLDivElement }, dir: number, flip: Flip, stage: HTMLElement) {
+  const { wrap, sheen } = s;
+  const ms = 620;
+  if (flip === 'folhear') {
+    wrap.style.transformOrigin = dir > 0 ? 'left center' : 'right center';
+    sheen.style.background = `linear-gradient(${dir > 0 ? 270 : 90}deg, rgba(0,0,0,.45), rgba(0,0,0,.05) 45%, rgba(255,255,255,.25) 70%, rgba(0,0,0,0))`;
+    const shadow = document.createElement('div');
+    Object.assign(shadow.style, { position: 'absolute', top: wrap.style.top, height: wrap.style.height, left: wrap.style.left, width: wrap.style.width, zIndex: '4', pointerEvents: 'none', background: `linear-gradient(${dir > 0 ? 90 : 270}deg, rgba(0,0,0,.35), rgba(0,0,0,0) 60%)`, opacity: '0' });
+    stage.appendChild(shadow);
+    const a = wrap.animate([
+      { transform: 'perspective(2000px) rotateY(0deg)' },
+      { transform: `perspective(2000px) rotateY(${dir > 0 ? -60 : 60}deg) skewY(${dir > 0 ? -2 : 2}deg)`, offset: 0.45 },
+      { transform: `perspective(2000px) rotateY(${dir > 0 ? -180 : 180}deg)` },
+    ], { duration: ms, easing: EASE, fill: 'forwards' });
+    sheen.animate([{ opacity: 0 }, { opacity: 1, offset: 0.5 }, { opacity: 0.2 }], { duration: ms, easing: EASE, fill: 'forwards' });
+    shadow.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+    await a.finished.catch(() => {});
+    shadow.remove();
+  } else if (flip === 'deslizar') {
+    await wrap.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${dir > 0 ? -105 : 105}%)`, opacity: 0.6 }], { duration: 320, easing: EASE, fill: 'forwards' }).finished.catch(() => {});
+  }
+  wrap.remove();
+}
+/** EPUB: o próprio conteúdo vira como uma folha (sai pela lombada e a nova página assenta). */
+async function flipBox(el: HTMLElement, dir: number, flip: Flip, swap: () => Promise<void>) {
+  if (flip === 'nenhum') return swap();
+  if (flip === 'deslizar') {
+    await el.animate([{ transform: 'translateX(0)', opacity: 1 }, { transform: `translateX(${dir > 0 ? -18 : 18}%)`, opacity: 0 }], { duration: 170, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+    await swap();
+    await el.animate([{ transform: `translateX(${dir > 0 ? 18 : -18}%)`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }], { duration: 220, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {});
+    return;
+  }
+  const o1 = dir > 0 ? 'left center' : 'right center';
+  el.style.transformOrigin = o1;
+  await el.animate([
+    { transform: 'perspective(1800px) rotateY(0deg)', filter: 'brightness(1)' },
+    { transform: `perspective(1800px) rotateY(${dir > 0 ? -88 : 88}deg) skewY(${dir > 0 ? -1.5 : 1.5}deg)`, filter: 'brightness(.72)' },
+  ], { duration: 260, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' }).finished.catch(() => {});
+  await swap();
+  el.style.transformOrigin = dir > 0 ? 'right center' : 'left center';
+  await el.animate([
+    { transform: `perspective(1800px) rotateY(${dir > 0 ? 88 : -88}deg)`, filter: 'brightness(.72)' },
+    { transform: 'perspective(1800px) rotateY(0deg)', filter: 'brightness(1)' },
+  ], { duration: 300, easing: 'cubic-bezier(.25,1,.5,1)', fill: 'forwards' }).finished.catch(() => {});
+}
+
 /* ───── EPUB ───── */
 async function openEpub(blob: Blob, el: HTMLElement, id: string, start: string | undefined, p: Prefs, onLoc: (l: Loc) => void, onSel: (cfi: string, text: string) => void, onTap: (x: number, w: number) => void, onSwipe: (dx: number) => void): Promise<Engine> {
   const ePub = (await import('epubjs')).default;
   const book = ePub(await blob.arrayBuffer());
-  const rendition = book.renderTo(el, { width: '100%', height: '100%', flow: 'paginated', spread: 'none', allowScriptedContent: false });
+  const rendition = book.renderTo(el, { width: '100%', height: '100%', flow: 'paginated', spread: 'none', allowScriptedContent: false, gap: Math.round(24 + 16 * p.margin) } as never);
   const apply = (q: Prefs) => {
     const t = THEMES[q.theme];
     rendition.themes.override('color', t.fg, true);
@@ -284,7 +354,7 @@ async function openEpub(blob: Blob, el: HTMLElement, id: string, start: string |
     else if (q.font === 'sans') rendition.themes.font('Inter, system-ui, sans-serif');
     else rendition.themes.override('font-family', '', false);
   };
-  rendition.themes.default({ 'img, svg': { 'max-width': '100% !important', 'max-height': '92vh !important', 'object-fit': 'contain' }, '::selection': { background: 'rgba(253,224,71,.55)' }, a: { color: 'inherit !important' }, p: { 'text-align': 'justify', hyphens: 'auto' } });
+  rendition.themes.default({ body: { 'padding-top': '0 !important', 'padding-bottom': '0 !important', margin: '0 !important' }, 'img, svg': { 'max-width': '100% !important', 'max-height': '92vh !important', 'object-fit': 'contain' }, '::selection': { background: 'rgba(253,224,71,.55)' }, a: { color: 'inherit !important' }, p: { 'text-align': 'justify', hyphens: 'auto' } });
   apply(p);
   await book.ready;
   const toc = (await book.loaded.navigation).toc;
@@ -340,7 +410,7 @@ async function openEpub(blob: Blob, el: HTMLElement, id: string, start: string |
     } catch { return null; }
   };
   return {
-    next: () => rendition.next(), prev: () => rendition.prev(),
+    next: () => flipBox(el, 1, readPrefs().flip, () => rendition.next()), prev: () => flipBox(el, -1, readPrefs().flip, () => rendition.prev()),
     goTo: (x) => rendition.display(String(x)),
     goPct: async (pct) => { if (ready) await rendition.display(book.locations.cfiFromPercentage(pct)); },
     pageText: async () => pageRange()?.toString() ?? '',
@@ -358,28 +428,72 @@ async function openPdf(blob: Blob, canvas: HTMLCanvasElement, box: HTMLElement, 
   let page = Math.min(doc.numPages, Math.max(1, Number(start) || 1));
   let task: { cancel(): void; promise: Promise<void> } | null = null;
   const outline = await doc.getOutline().catch(() => null);
+  const boxes = new Map<number, [number, number, number, number]>(); // margens cortadas (fração da página)
+  const contentBox = async (n: number) => {
+    if (boxes.has(n)) return boxes.get(n)!;
+    const pg = await doc.getPage(n);
+    const v = pg.getViewport({ scale: 1 });
+    const k = 260 / v.width;
+    const vp = pg.getViewport({ scale: k });
+    const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await (pg.render({ canvasContext: g, viewport: vp }) as unknown as { promise: Promise<void> }).promise;
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+    for (let y = 0; y < c.height; y += 1) for (let x = 0; x < c.width; x += 1) {
+      const i = (y * c.width + x) * 4;
+      if (d[i] + d[i + 1] + d[i + 2] < 705) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    let box: [number, number, number, number] = [0, 0, 1, 1];
+    if (x1 > x0 && y1 > y0) {
+      const pad = 0.025;
+      box = [Math.max(0, x0 / c.width - pad), Math.max(0, y0 / c.height - pad), Math.min(1, x1 / c.width + pad), Math.min(1, y1 / c.height + pad)];
+      if ((box[2] - box[0]) * (box[3] - box[1]) < 0.15) box = [0, 0, 1, 1]; // página quase vazia: mostra inteira
+    }
+    boxes.set(n, box);
+    return box;
+  };
   const render = async () => {
     const pg = await doc.getPage(page);
     const vp1 = pg.getViewport({ scale: 1 });
-    const W = box.clientWidth, H = box.clientHeight - 8;
-    const scale = Math.min(W / vp1.width, H / vp1.height);
+    const W = box.clientWidth, H = box.clientHeight - (parseFloat(getComputedStyle(box).paddingTop) || 0);
+    const crop = readPrefs().crop ? await contentBox(page) : [0, 0, 1, 1] as [number, number, number, number];
+    const cw = (crop[2] - crop[0]) * vp1.width, ch = (crop[3] - crop[1]) * vp1.height;
+    const scale = Math.min(W / cw, H / ch);
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const vp = pg.getViewport({ scale: scale * dpr });
     const cv = box.querySelector('canvas') ?? canvas;
-    cv.width = vp.width; cv.height = vp.height;
-    cv.style.width = `${vp.width / dpr}px`; cv.style.height = `${vp.height / dpr}px`;
+    const off = document.createElement('canvas');
+    off.width = Math.ceil(vp.width); off.height = Math.ceil(vp.height);
     task?.cancel();
-    const t = pg.render({ canvasContext: cv.getContext('2d')!, viewport: vp }) as unknown as { cancel(): void; promise: Promise<void> };
+    const t = pg.render({ canvasContext: off.getContext('2d')!, viewport: vp }) as unknown as { cancel(): void; promise: Promise<void> };
     task = t;
     await t.promise.catch(() => {});
+    const sx = crop[0] * off.width, sy = crop[1] * off.height, sw = (crop[2] - crop[0]) * off.width, sh = (crop[3] - crop[1]) * off.height;
+    cv.width = Math.round(sw); cv.height = Math.round(sh);
+    cv.style.width = `${sw / dpr}px`; cv.style.height = `${sh / dpr}px`;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    g.drawImage(off, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
     onLoc({ key: String(page), pct: doc.numPages > 1 ? (page - 1) / (doc.numPages - 1) : 1, label: `pág. ${page} de ${doc.numPages}`, page, pages: doc.numPages });
+  };
+  const stage = box;
+  const turnTo = async (n: number, dir: number) => {
+    if (n < 1 || n > doc.numPages || n === page) return;
+    const flip = readPrefs().flip;
+    const cv = box.querySelector('canvas') ?? canvas;
+    const sheet = flip !== 'nenhum' && cv.width ? sheetFromCanvas(cv, stage) : null;
+    page = n;
+    await render();
+    if (sheet) await playSheet(sheet, dir, flip, stage);
   };
   await render();
   const ro = new ResizeObserver(() => render());
   ro.observe(box);
   return {
-    next: async () => { if (page < doc.numPages) { page++; await render(); } },
-    prev: async () => { if (page > 1) { page--; await render(); } },
+    next: () => turnTo(page + 1, 1),
+    prev: () => turnTo(page - 1, -1),
     goTo: async (x) => { page = Math.min(doc.numPages, Math.max(1, Number(x) || 1)); await render(); },
     goPct: async (p) => { page = Math.max(1, Math.round(p * (doc.numPages - 1)) + 1); await render(); },
     pageText: async () => { const pg = await doc.getPage(page); const tc = await pg.getTextContent(); return (tc.items as { str?: string; hasEOL?: boolean }[]).map((i) => (i.str ?? '') + (i.hasEOL ? '\n' : '')).join(' ').replace(/-\n\s*/g, ''); },
@@ -391,7 +505,7 @@ async function openPdf(blob: Blob, canvas: HTMLCanvasElement, box: HTMLElement, 
       return out;
     },
     destroy: () => { ro.disconnect(); doc.destroy(); },
-    applyPrefs: () => {},
+    applyPrefs: () => { boxes.clear(); render(); },
   };
 }
 

@@ -1,182 +1,174 @@
 package app.myatlas.twa.media;
 
-import android.content.ComponentName;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.graphics.Bitmap;
 import android.media.AudioManager;
-import android.media.MediaMetadata;
-import android.media.session.MediaController;
-import android.media.session.MediaSessionManager;
-import android.media.session.PlaybackState;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
-import android.provider.Settings;
-import android.util.Base64;
 import android.view.KeyEvent;
+
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
 
-import java.io.ByteArrayOutputStream;
-import java.util.List;
-
-/** Lê e controla o que está tocando no celular (Spotify, YouTube, YouTube Music, Deezer…). */
+/**
+ * Mini player universal SEM acesso a notificações (o Play Protect bloqueia APKs com essa permissão).
+ * Controle: teclas de mídia do sistema → vale para qualquer app (Spotify, YouTube, Deezer…).
+ * Nome da música: avisos públicos que os players mandam (Spotify com "Transmissão do status do dispositivo" ligada,
+ * e players que usam o padrão com.android.music.*).
+ */
 public class MediaHub {
     public interface Emit { void send(JSObject o); }
     private final Context ctx;
     private final Emit emit;
+    private final AudioManager am;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private MediaController current;
-    private String artKey = "";
-    private String artData = null;
-    private MediaSessionManager.OnActiveSessionsChangedListener sessionsListener;
-    private final MediaController.Callback cb = new MediaController.Callback() {
-        @Override public void onMetadataChanged(MediaMetadata m) { push(); }
-        @Override public void onPlaybackStateChanged(PlaybackState s) { push(); }
-        @Override public void onSessionDestroyed() { pick(); push(); }
+    private boolean started = false;
+
+    private String pkg, title, artist, album, trackId;
+    private long duration = 0, position = 0, at = 0;
+    private Boolean playingHint = null;
+    private long lastMeta = 0;
+    private boolean lastActive = false;
+
+    private static final String[] ACTIONS = {
+        "com.spotify.music.metadatachanged", "com.spotify.music.playbackstatechanged",
+        "com.android.music.metachanged", "com.android.music.playstatechanged",
+        "com.sec.android.app.music.metachanged", "com.miui.player.metachanged", "com.htc.music.metachanged",
+        "com.amazon.mp3.metachanged", "com.real.IMP.metachanged", "com.sonyericsson.music.metachanged",
+        "com.samsung.sec.android.MusicPlayer.metachanged", "deezer.android.app.metachanged",
+        "com.soundcloud.android.metachanged", "com.apple.android.music.metachanged",
     };
 
-    public MediaHub(Context c, Emit e) { ctx = c.getApplicationContext(); emit = e; }
+    private final BroadcastReceiver rcv = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            try {
+                String a = i.getAction() == null ? "" : i.getAction();
+                Bundle e = i.getExtras();
+                if (e == null) return;
+                if (a.startsWith("com.spotify.music")) pkg = "com.spotify.music";
+                else if (a.contains(".")) {
+                    String p = a.substring(0, a.lastIndexOf('.'));
+                    pkg = p.equals("com.android.music") ? (pkg != null ? pkg : null) : p;
+                }
+                String t = e.getString("track"); if (t != null) { title = t; lastMeta = System.currentTimeMillis(); }
+                String ar = e.getString("artist"); if (ar != null) artist = ar;
+                String al = e.getString("album"); if (al != null) album = al;
+                String id = e.getString("id"); if (id != null) trackId = id;
+                long len = num(e, "length", num(e, "duration", -1));
+                if (len > 0) duration = len < 20000 ? len * 1000 : len; // alguns mandam segundos
+                long pos = num(e, "playbackPosition", num(e, "position", -1));
+                if (pos >= 0) { position = pos; at = System.currentTimeMillis(); }
+                if (e.containsKey("playing")) playingHint = e.getBoolean("playing");
+                else if (e.containsKey("isplaying")) playingHint = e.getBoolean("isplaying");
+                push();
+            } catch (Exception ignored) { }
+        }
+    };
 
-    public boolean granted() {
-        String flat = Settings.Secure.getString(ctx.getContentResolver(), "enabled_notification_listeners");
-        return flat != null && flat.contains(ctx.getPackageName());
+    private static long num(Bundle e, String k, long def) {
+        Object o = e.get(k);
+        if (o instanceof Number) return ((Number) o).longValue();
+        try { if (o instanceof String) return Long.parseLong((String) o); } catch (Exception ignored) { }
+        return def;
     }
 
-    private ComponentName cn() { return new ComponentName(ctx, MediaListener.class); }
+    public MediaHub(Context c, Emit e) {
+        ctx = c.getApplicationContext(); emit = e;
+        am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+    }
+
+    /** Não precisa de permissão nenhuma. */
+    public boolean granted() { return true; }
 
     public void start() {
-        if (!granted()) return;
+        if (started) return;
+        started = true;
         try {
-            MediaSessionManager msm = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
-            if (sessionsListener == null) {
-                sessionsListener = list -> main.post(() -> { pick(); push(); });
-                msm.addOnActiveSessionsChangedListener(sessionsListener, cn(), main);
-            }
-            pick();
+            IntentFilter f = new IntentFilter();
+            for (String a : ACTIONS) f.addAction(a);
+            ContextCompat.registerReceiver(ctx, rcv, f, ContextCompat.RECEIVER_EXPORTED);
         } catch (Exception ignored) { }
+        // observa se algum app está tocando (sem ler nada privado)
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                boolean act = isPlaying();
+                if (act != lastActive) { lastActive = act; if (!act && playingHint != null && playingHint) playingHint = false; push(); }
+                main.postDelayed(this, 1500);
+            }
+        }, 1500);
     }
 
-    private void pick() {
-        try {
-            MediaSessionManager msm = (MediaSessionManager) ctx.getSystemService(Context.MEDIA_SESSION_SERVICE);
-            List<MediaController> list = msm.getActiveSessions(cn());
-            MediaController best = null;
-            for (MediaController m : list) {
-                PlaybackState st = m.getPlaybackState();
-                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) { best = m; break; }
-            }
-            if (best == null && !list.isEmpty()) best = list.get(0);
-            if (current != null && (best == null || !best.getSessionToken().equals(current.getSessionToken()))) {
-                try { current.unregisterCallback(cb); } catch (Exception ignored) { }
-            }
-            if (best != null && (current == null || !best.getSessionToken().equals(current.getSessionToken()))) best.registerCallback(cb, main);
-            current = best;
-        } catch (Exception ignored) { current = null; }
+    private boolean isPlaying() {
+        try { return am.isMusicActive(); } catch (Exception e) { return false; }
     }
 
     public JSObject state() {
         JSObject o = new JSObject();
-        o.put("granted", granted());
-        if (current == null) { o.put("active", false); return o; }
-        o.put("active", true);
-        String pkg = current.getPackageName();
-        o.put("package", pkg);
-        o.put("app", appName(pkg));
-        MediaMetadata m = current.getMetadata();
-        if (m != null) {
-            o.put("title", m.getString(MediaMetadata.METADATA_KEY_TITLE));
-            String artist = m.getString(MediaMetadata.METADATA_KEY_ARTIST);
-            if (artist == null) artist = m.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
-            o.put("artist", artist);
-            o.put("album", m.getString(MediaMetadata.METADATA_KEY_ALBUM));
-            o.put("duration", m.getLong(MediaMetadata.METADATA_KEY_DURATION));
-            String key = pkg + "|" + m.getString(MediaMetadata.METADATA_KEY_TITLE) + "|" + artist;
-            if (!key.equals(artKey)) {
-                artKey = key;
-                artData = null;
-                Bitmap b = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-                if (b == null) b = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
-                if (b == null) b = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-                if (b != null) {
-                    try {
-                        int max = 600;
-                        float k = Math.min(1f, max / (float) Math.max(b.getWidth(), b.getHeight()));
-                        Bitmap s = k < 1f ? Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * k), Math.round(b.getHeight() * k), true) : b;
-                        ByteArrayOutputStream out = new ByteArrayOutputStream();
-                        s.compress(Bitmap.CompressFormat.JPEG, 86, out);
-                        artData = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
-                    } catch (Exception ignored) { }
-                }
-            }
-            if (artData != null) o.put("art", artData);
+        o.put("granted", true);
+        boolean playing = isPlaying();
+        o.put("playing", playing);
+        o.put("active", playing || title != null);
+        if (pkg != null) { o.put("package", pkg); o.put("app", appName(pkg)); }
+        if (title != null) {
+            o.put("title", title);
+            if (artist != null) o.put("artist", artist);
+            if (album != null) o.put("album", album);
+            if (trackId != null) o.put("trackId", trackId);
+            if (duration > 0) o.put("duration", duration);
+            if (at > 0) { o.put("position", position); o.put("at", at); o.put("speed", playing ? 1 : 0); }
         }
-        PlaybackState st = current.getPlaybackState();
-        if (st != null) {
-            boolean playing = st.getState() == PlaybackState.STATE_PLAYING;
-            long pos = st.getPosition();
-            if (playing && st.getLastPositionUpdateTime() > 0) pos += (long) ((SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime()) * st.getPlaybackSpeed());
-            o.put("playing", playing);
-            o.put("position", Math.max(0, pos));
-            o.put("speed", st.getPlaybackSpeed());
-            o.put("canSeek", (st.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
-            o.put("at", System.currentTimeMillis());
-        }
+        o.put("canSeek", false);
         return o;
     }
 
     private void push() { emit.send(state()); }
 
-    private String appName(String pkg) {
+    /** Lembra o último app aberto pelo Vivalo, para mostrar "Tocando no …" mesmo sem nome da música. */
+    public void hintApp(String p) { if (p != null && !p.isEmpty()) pkg = p; }
+
+    private String appName(String p) {
         try {
             PackageManager pm = ctx.getPackageManager();
-            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            ApplicationInfo ai = pm.getApplicationInfo(p, 0);
             return pm.getApplicationLabel(ai).toString();
-        } catch (Exception e) { return pkg; }
+        } catch (Exception e) { return p; }
     }
 
     public void control(String action, long pos) {
-        if (current != null) {
-            MediaController.TransportControls t = current.getTransportControls();
-            switch (action) {
-                case "play": t.play(); return;
-                case "pause": t.pause(); return;
-                case "toggle": { PlaybackState st = current.getPlaybackState(); if (st != null && st.getState() == PlaybackState.STATE_PLAYING) t.pause(); else t.play(); return; }
-                case "next": t.skipToNext(); return;
-                case "prev": t.skipToPrevious(); return;
-                case "seek": t.seekTo(pos); return;
-            }
-        }
-        // sem permissão: manda as teclas de mídia, que funcionam com qualquer app
-        int code = "next".equals(action) ? KeyEvent.KEYCODE_MEDIA_NEXT : "prev".equals(action) ? KeyEvent.KEYCODE_MEDIA_PREVIOUS : "play".equals(action) ? KeyEvent.KEYCODE_MEDIA_PLAY : "pause".equals(action) ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
-        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
-        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
-        am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+        int code = "next".equals(action) ? KeyEvent.KEYCODE_MEDIA_NEXT : "prev".equals(action) ? KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            : "play".equals(action) ? KeyEvent.KEYCODE_MEDIA_PLAY : "pause".equals(action) ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+        if ("seek".equals(action)) return;
+        try {
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+        } catch (Exception ignored) { }
+        if ("next".equals(action) || "prev".equals(action)) { position = 0; at = System.currentTimeMillis(); }
+        main.postDelayed(this::push, 500);
     }
 
-    public boolean openApp(String pkg) {
+    public boolean openApp(String p) {
         try {
-            Intent i = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent i = ctx.getPackageManager().getLaunchIntentForPackage(p);
             if (i == null) return false;
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(i);
+            hintApp(p);
             return true;
         } catch (Exception e) { return false; }
     }
 
-    public boolean installed(String pkg) {
-        try { ctx.getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
+    public boolean installed(String p) {
+        try { ctx.getPackageManager().getPackageInfo(p, 0); return true; } catch (Exception e) { return false; }
     }
 
     public int[] volume() {
-        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         return new int[]{ am.getStreamVolume(AudioManager.STREAM_MUSIC), am.getStreamMaxVolume(AudioManager.STREAM_MUSIC) };
     }
-    public void setVolume(int v) {
-        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
-        am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0);
-    }
+    public void setVolume(int v) { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0); }
 }

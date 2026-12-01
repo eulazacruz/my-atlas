@@ -213,22 +213,7 @@ public class AtlasNativePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void openMediaAccess(PluginCall call) {
-        try {
-            Intent i;
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
-                i.putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new android.content.ComponentName(getContext(), app.myatlas.twa.media.MediaListener.class).flattenToString());
-            } else i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(i);
-        } catch (Exception e) {
-            Intent i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(i);
-        }
-        call.resolve();
-    }
+    public void openMediaAccess(PluginCall call) { call.resolve(); }
 
     @PluginMethod
     public void openApp(PluginCall call) {

@@ -281,4 +281,4 @@ export async function setDoNotDisturb(on: boolean): Promise<'ok' | 'permission' 
   }
 }
 
-export interface MediaInfo { granted: boolean; active?: boolean; package?: string; app?: string; title?: string; artist?: string; album?: string; duration?: number; art?: string; playing?: boolean; position?: number; speed?: number; canSeek?: boolean; at?: number }
+export interface MediaInfo { granted: boolean; trackId?: string; active?: boolean; package?: string; app?: string; title?: string; artist?: string; album?: string; duration?: number; art?: string; playing?: boolean; position?: number; speed?: number; canSeek?: boolean; at?: number }

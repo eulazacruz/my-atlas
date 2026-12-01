@@ -25,11 +25,25 @@ const appColor = (pkg?: string) => MUSIC_APPS.find((a) => a.pkg === pkg)?.color 
 let shared: MediaInfo = { granted: false };
 const subs = new Set<(m: MediaInfo) => void>();
 let started = false;
+/* capa do Spotify pelo link público da faixa (oEmbed), sem login */
+const arts = new Map<string, string>();
+function withArt(m: MediaInfo): MediaInfo {
+  const id = m.trackId?.startsWith('spotify:track:') ? m.trackId.split(':')[2] : null;
+  if (!id) return m;
+  const got = arts.get(id);
+  if (got) return { ...m, art: got || undefined };
+  arts.set(id, '');
+  AtlasNative.httpText({ url: `https://open.spotify.com/oembed?url=https://open.spotify.com/track/${id}` })
+    .then((r) => { const u = JSON.parse(r.text)?.thumbnail_url; if (u) { arts.set(id, u); set(shared); } })
+    .catch(() => {});
+  return m;
+}
+function set(m: MediaInfo) { shared = withArt(m); subs.forEach((f) => f(shared)); }
 function startMedia() {
   if (started || !isNative()) return;
   started = true;
-  AtlasNative.addListener('media', (m) => { shared = m; subs.forEach((f) => f(m)); }).catch(() => {});
-  const poll = () => AtlasNative.mediaState().then((m) => { shared = m; subs.forEach((f) => f(m)); }).catch(() => {});
+  AtlasNative.addListener('media', (m) => set(m)).catch(() => {});
+  const poll = () => AtlasNative.mediaState().then((m) => set(m)).catch(() => {});
   poll();
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && poll());
 }
@@ -72,10 +86,11 @@ function useArtColor(art?: string, fallback = '#10B981') {
 export function MiniPlayer() {
   const { m, pos, ctl } = useMedia();
   const { view, navigate } = useUI();
-  const show = isNative() && m.active && m.title && (m.playing || pos > 0);
+  const show = isNative() && m.active && (m.playing || (!!m.title && pos > 0));
+  const name = m.title || (m.app ? `Tocando no ${m.app}` : 'Tocando agora');
   const [hidden, setHidden] = useState(false);
   const last = useRef('');
-  useEffect(() => { if (m.title && m.title !== last.current) { last.current = m.title; setHidden(false); } }, [m.title]);
+  useEffect(() => { const k = m.title || (m.playing ? 'playing' : ''); if (k && k !== last.current) { last.current = k; setHidden(false); } }, [m.title, m.playing]);
   const col = appColor(m.package);
   const tint = useArtColor(m.art, col);
   if (typeof document === 'undefined') return null;
@@ -89,7 +104,7 @@ export function MiniPlayer() {
           <div className="flex items-center gap-2.5 p-1.5 pr-2 text-white">
             <button onClick={() => navigate('tool', 'musica')} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
               <Art src={m.art} className="h-11 w-11 rounded-[13px]" spin={m.playing} />
-              <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-semibold">{m.title}</span><span className="block truncate text-[11.5px] opacity-75">{m.artist || m.app}</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-semibold">{name}</span><span className="block truncate text-[11.5px] opacity-75">{m.title ? (m.artist || m.app) : 'Toque para controlar'}</span></span>
             </button>
             <button onClick={() => ctl('toggle')} aria-label={m.playing ? 'Pausar' : 'Tocar'} className="grid h-10 w-10 place-items-center rounded-full bg-white/20">{m.playing ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" className="ml-0.5" />}</button>
             <button onClick={() => ctl('next')} aria-label="Próxima" className="grid h-10 w-8 place-items-center"><SkipForward size={19} fill="currentColor" /></button>
@@ -139,14 +154,14 @@ export function MusicTool() {
       <div className="relative -mx-4 overflow-hidden rounded-b-[36px] px-6 pb-7 pt-4 text-white" style={{ background: `linear-gradient(180deg, ${tint}, color-mix(in srgb, ${tint} 35%, #000))` }}>
         {m.art && <img src={m.art} alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full scale-150 object-cover opacity-30 blur-3xl" />}
         <div className="relative">
-          {m.active && m.title ? (
+          {m.active && (m.title || m.playing) ? (
             <>
               <motion.div key={m.title} initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: m.playing ? 1 : 0.92, opacity: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 20 }} className="mx-auto aspect-square w-full max-w-[300px]">
                 {m.art ? <img src={m.art} alt="" className="h-full w-full rounded-[28px] object-cover shadow-[0_24px_60px_-12px_rgba(0,0,0,.6)]" /> : <div className="grid h-full w-full place-items-center rounded-[28px] bg-white/10 text-[80px]">🎵</div>}
               </motion.div>
               <div className="mt-6 flex items-end justify-between gap-3">
-                <div className="min-w-0"><p className="truncate text-[22px] font-bold tracking-tight">{m.title}</p><p className="truncate text-[15px] opacity-75">{m.artist}{m.album ? ` · ${m.album}` : ''}</p></div>
-                {m.package && <button onClick={() => open(m.package!, '')} className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-[12px] font-semibold">{m.app}<ExternalLink size={12} /></button>}
+                <div className="min-w-0"><p className="truncate text-[22px] font-bold tracking-tight">{m.title || (m.app ? `Tocando no ${m.app}` : 'Tocando agora')}</p><p className="truncate text-[15px] opacity-75">{m.artist}{m.album ? ` · ${m.album}` : ''}</p></div>
+                {m.package && m.app && <button onClick={() => open(m.package!, '')} className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-[12px] font-semibold">{m.app}<ExternalLink size={12} /></button>}
               </div>
               {!!m.duration && (
                 <div className="mt-4">
@@ -177,11 +192,10 @@ export function MusicTool() {
         </div>
       </div>
 
-      {!m.granted && (
+      {!m.title && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass mt-4 p-4">
-          <p className="text-[15px] font-semibold">Ver capa e nome da música</p>
-          <p className="mt-1 text-[13px] muted">Os botões já funcionam com qualquer app. Para mostrar capa, nome e tempo, libere o “acesso às notificações” do Vivalo, que é como o Android permite ler o que está tocando. O Vivalo não lê suas mensagens.</p>
-          <button onClick={() => AtlasNative.openMediaAccess().catch(() => {})} className="mt-3 h-11 w-full rounded-full bg-black text-[14px] font-semibold text-white dark:bg-white dark:text-black">Liberar acesso</button>
+          <p className="text-[15px] font-semibold">Quer ver o nome e a capa da música?</p>
+          <p className="mt-1 text-[13px] muted">Os botões já controlam qualquer app (Spotify, YouTube, Deezer…). No <b>Spotify</b>, abra Configurações › Dispositivos e ligue <b>“Transmissão do status do dispositivo”</b> — aí aparecem nome, artista e capa aqui. Os outros apps não compartilham essa informação sem uma permissão que o Android bloqueia em apps fora da Play Store.</p>
         </motion.div>
       )}
 

@@ -1,0 +1,2 @@
+success run=27 sha=a71878f29675a0096ce7ed047e4931fe806da9e4 node=success java=success web=success gradle=success build=success release=success
+-rw-r--r-- 1 runner runner 16509257 Dec  5 19:39 /home/runner/work/my-atlas/my-atlas/MyAtlas.apk

@@ -14,6 +14,9 @@ import { shareStory } from '@/lib/share';
 import type { BibleMark, Profile } from '@/lib/types';
 import { cn, firstName, timeAgo, uid, ymd } from '@/lib/utils';
 
+import dynamic from 'next/dynamic';
+const StudyDesk = dynamic(() => import('@/components/v6/study/Desk').then((m) => m.StudyDesk), { ssr: false });
+
 const POS_KEY = 'my-atlas:bible-pos';
 const SIZE_KEY = 'my-atlas:bible-size';
 type Pos = { book: number; chapter: number; verse?: number };
@@ -424,6 +427,7 @@ export function BibleScreen() {
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [desk, setDesk] = useState(false);
   const searchId = useRef(0);
 
   useEffect(() => {
@@ -461,6 +465,12 @@ export function BibleScreen() {
   return (
     <div>
       <PageHeader title="Bíblia" subtitle="Bíblia Livre · Almeida" back />
+      {desk && <StudyDesk onClose={() => setDesk(false)} start={pos} />}
+      <motion.button whileTap={{ scale: 0.98 }} onClick={() => setDesk(true)} className="relative mb-4 flex w-full items-center gap-3 overflow-hidden rounded-[24px] bg-black p-4 text-left text-white dark:bg-white dark:text-black">
+        <span className="text-[30px]">📚</span>
+        <span className="min-w-0 flex-1"><span className="block text-[16px] font-bold">Mesa de estudo</span><span className="block text-[12.5px] opacity-70">Tela dividida, notas, panorama dos livros, caderno com caneta e púlpito</span></span>
+        <ChevronRight size={18} className="opacity-60" />
+      </motion.button>
       <div className="glass mb-6 flex h-12 items-center gap-2 !rounded-full px-4">
         <Search size={17} className="muted" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar: “Jo 3:16”, “ansiedade”, “Salmos 23”" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none" />

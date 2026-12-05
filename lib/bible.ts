@@ -29,11 +29,15 @@ export function parseRef(q: string): { book: number; chapter: number; verse?: nu
   const m = norm(q).match(/^([1-3]?\s?[a-z]+)\.?\s*(\d+)?(?:[:.\s](\d+))?$/);
   if (!m) return null;
   const key = m[1].replace(/\s/g, '');
-  const book =
+  // primeiro com acento ("Jo" = João, "Jó" = Jó), depois sem acento
+  const raw = q.trim().toLowerCase().match(/^([1-3]?\s?[^\d\s.:]+)/)?.[1]?.replace(/\s/g, '') ?? '';
+  const exact = BOOKS.find((b) => b.abbr.toLowerCase() === raw) || BOOKS.find((b) => b.name.toLowerCase().replace(/\s/g, '') === raw);
+  const book = exact ||
     BOOKS.find((b) => norm(b.abbr).replace(/\s/g, '') === key) ||
     BOOKS.find((b) => norm(b.name).replace(/\s/g, '') === key) ||
     BOOKS.find((b) => norm(b.name).replace(/\s/g, '').startsWith(key) && key.length >= 2);
   if (!book) return null;
+  if (book.chapters === 1 && m[2] && !m[3]) return { book: book.id, chapter: 1, verse: Number(m[2]) };
   const chapter = Math.min(book.chapters, Math.max(1, Number(m[2] || 1)));
   return { book: book.id, chapter, verse: m[3] ? Number(m[3]) : undefined };
 }

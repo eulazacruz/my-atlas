@@ -198,8 +198,11 @@ function ExpenseSheet() {
   const [desc, setDesc] = useState('');
   const [cat, setCat] = useState('Mercado');
   const [date, setDate] = useState(ymd());
+  const [fixed, setFixed] = useState(false);
+  const [paidNow, setPaidNow] = useState(true);
   useEffect(() => {
     if (open) {
+      setFixed(false); setPaidNow(true);
       setAmount('');
       setDesc(sheet?.payload?.desc ?? '');
       setDate(ymd());
@@ -212,7 +215,8 @@ function ExpenseSheet() {
   const valid = value > 0 && desc.trim().length > 0;
   const submit = () => {
     if (!valid) return;
-    save('transactions', { id: uid(), createdBy: me.id, type, scope, amount: value, description: desc.trim(), category: type === 'income' ? 'Renda' : cat, occurredOn: date, createdAt: new Date().toISOString() });
+    const id = uid();
+    save('transactions', { id, createdBy: me.id, type, scope, amount: value, description: desc.trim(), category: type === 'income' ? 'Renda' : cat, occurredOn: date, createdAt: new Date().toISOString(), paid: paidNow, recurring: fixed, series: fixed ? id : null, dueDay: fixed ? Number(date.slice(8, 10)) : null });
     push({ kind: 'expense', title: `${type === 'expense' ? 'Despesa' : 'Entrada'} registrada: ${money(value)}`, subtitle: `${desc.trim()} · ${scope === 'shared' ? 'Nossa' : 'Individual'}`, duration: 3000 });
     closeSheet();
   };
@@ -235,7 +239,12 @@ function ExpenseSheet() {
         <Field label="De quem é">
           <Segmented id="tx-scope" value={scope} onChange={setScope} options={[{ value: 'shared', label: 'Nossa' }, { value: 'individual', label: 'Individual' }]} />
         </Field>
-        <Field label="Data"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" /></Field>
+        <Field label={fixed ? 'Vencimento' : 'Data'}><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="input" /></Field>
+        <div className="flex gap-2">
+          <Chip active={fixed} onClick={() => setFixed(!fixed)}>🔁 Repete todo mês</Chip>
+          {type === 'expense' && <Chip active={!paidNow} onClick={() => setPaidNow(!paidNow)}>⏳ Ainda não paguei</Chip>}
+        </div>
+        {fixed && <p className="-mt-2 text-[12px] muted">Conta fixa: todo mês ela aparece sozinha em “Contas a pagar” no mesmo dia.</p>}
       </div>
     </Sheet>
   );

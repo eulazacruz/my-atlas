@@ -8,6 +8,7 @@ export interface Couple {
   inviteCode: string;
   monthlyBudget: number;
   startedAt: string | null;
+  dayResetHour?: number | null;
 }
 
 export interface Profile {
@@ -18,6 +19,8 @@ export interface Profile {
   avatarUrl?: string | null;
   mood: Mood;
   mentalBattery: number;
+  /** humor/bateria não registrados desde a última virada do dia (só na tela, não vai pro banco) */
+  moodStale?: boolean;
   updatedAt: string;
   contextStatus?: string | null;
   contextUpdatedAt?: string | null;
@@ -57,6 +60,12 @@ export interface Transaction {
   category: string;
   occurredOn: string;
   createdAt: string;
+  /** false = conta lançada mas ainda não paga */
+  paid?: boolean;
+  /** conta fixa: repete todo mês */
+  recurring?: boolean;
+  series?: string | null;
+  dueDay?: number | null;
 }
 
 export interface Pet {

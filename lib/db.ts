@@ -27,7 +27,7 @@ export function fromRow<T>(r: Row): T {
 }
 export function toRow(o: Row): Row {
   const r: Row = {};
-  for (const [k, v] of Object.entries(o)) if (v !== undefined && k !== 'pending') r[snake(k)] = v;
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && k !== 'pending' && k !== 'moodStale') r[snake(k)] = v;
   return r;
 }
 

@@ -23,12 +23,12 @@ function PersonCard({ p, isMe }: { p: Profile; isMe: boolean }) {
       {!p.pending && (
         <>
           <p className="text-[13px]">
-            {MOODS[p.mood].emoji} {MOODS[p.mood].label}
+            {p.moodStale ? '⏳ Ainda não registrou hoje' : `${MOODS[p.mood]?.emoji ?? ''} ${MOODS[p.mood]?.label ?? ''}`}
           </p>
-          <p className="mb-2 text-[11px] muted">{isMe ? 'agora' : timeAgo(p.updatedAt)}</p>
+          <p className="mb-2 text-[11px] muted">{p.moodStale ? `último: ${timeAgo(p.updatedAt)}` : isMe ? 'hoje' : timeAgo(p.updatedAt)}</p>
           <div className="flex items-center gap-2">
-            <Progress value={p.mentalBattery} className="flex-1" />
-            <span className="text-[11px] font-semibold tabular-nums">{p.mentalBattery}%</span>
+            <Progress value={p.moodStale ? 0 : p.mentalBattery} className="flex-1" />
+            <span className="text-[11px] font-semibold tabular-nums">{p.moodStale ? '—' : `${p.mentalBattery}%`}</span>
           </div>
         </>
       )}

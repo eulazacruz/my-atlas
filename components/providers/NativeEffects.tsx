@@ -319,8 +319,8 @@ export function NativeEffects() {
       const caf = Math.round(caffeineAt(state.db.caffeine_logs.filter((c) => c.profileId === me.id), new Date(new Date().setHours(22, 0, 0, 0))));
       const person = (p: typeof me) => ({
         name: p.pending ? 'Convide' : firstName(p.displayName),
-        mood: `${MOODS[p.mood].emoji} ${MOODS[p.mood].label}`,
-        battery: p.mentalBattery,
+        mood: p.moodStale ? '⏳ Sem registro hoje' : `${MOODS[p.mood].emoji} ${MOODS[p.mood].label}`,
+        battery: p.moodStale ? 0 : p.mentalBattery,
         status: statusOf(p.contextStatus) ? `${statusOf(p.contextStatus)!.emoji} ${statusOf(p.contextStatus)!.short}` : '',
       });
       pushWidgetData({

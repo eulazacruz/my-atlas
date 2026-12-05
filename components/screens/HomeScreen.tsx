@@ -53,7 +53,7 @@ function PersonMini({ p, me }: { p: Profile; me?: boolean }) {
         {!p.pending && (
           <>
             <p className="truncate text-[12px] muted">
-              {MOODS[p.mood].emoji} {MOODS[p.mood].label}
+              {p.moodStale ? '⏳ Sem registro hoje' : `${MOODS[p.mood]?.emoji ?? ''} ${MOODS[p.mood]?.label ?? ''}`}
             </p>
             {statusOf(p.contextStatus) && <p className="truncate text-[11px] muted">{statusOf(p.contextStatus)!.emoji} {statusOf(p.contextStatus)!.label}</p>}
           </>

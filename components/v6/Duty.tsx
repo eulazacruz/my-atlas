@@ -14,6 +14,7 @@ import { celebrate, playSound } from '@/lib/fx';
 import { AtlasNative, isNative } from '@/lib/native';
 import type { Entry, Mood, Task } from '@/lib/types';
 import { cn, firstName, uid, ymd } from '@/lib/utils';
+import { DEFAULT_RESET_HOUR, periodKey } from '@/lib/daily';
 import { EMERALD } from './kit';
 
 export interface DutyCfg { moodOn: boolean; moodTimes: string[]; tasksOn: boolean; snoozeMax: number }
@@ -67,9 +68,10 @@ export function DutySync() {
 }
 
 /* ───── portão: decide o que precisa ser cumprido agora ───── */
-type Gate = { kind: 'mood'; id: string; ring: boolean } | { kind: 'task'; id: string; taskId: string; ring: boolean };
+type Gate = { kind: 'mood'; id: string; ring: boolean; soft?: boolean } | { kind: 'task'; id: string; taskId: string; ring: boolean };
 export function DutyHost() {
-  const { me, rows } = useAtlas();
+  const { me, rows, couple } = useAtlas();
+  const resetHour = couple?.dayResetHour ?? DEFAULT_RESET_HOUR;
   const proofs = useEntries('task_proof');
   const [gate, setGate] = useState<Gate | null>(null);
   const tasks = rows('tasks');
@@ -84,12 +86,17 @@ export function DutyHost() {
       const key = `my-atlas:mood-done:${ymd()}:${slot?.toTimeString().slice(0, 5)}`;
       if (slot && !localStorage.getItem(key) && !logs.some((l) => l.profileId === me.id && new Date(l.createdAt) >= slot)) return setGate({ kind: 'mood', id: `mood-${slot.toTimeString().slice(0, 5).replace(':', '')}`, ring: false });
     }
+    // virada do dia: pede o humor de novo (pode deixar para depois)
+    if (me.moodStale && localStorage.getItem('my-atlas:daily-mood') !== '0') {
+      const k = `my-atlas:daily-mood-asked:${periodKey(resetHour)}`;
+      if (!localStorage.getItem(k)) { localStorage.setItem(k, '1'); return setGate({ kind: 'mood', id: 'daily', ring: false, soft: true }); }
+    }
     // tarefas obrigatórias vencidas
     if (cfg.tasksOn) {
       const late = tasks.filter((t) => !t.done && t.mandatory && isMine(t, me.id) && dueAt(t) && dueAt(t) <= Date.now()).find((t) => latestProof(proofs, t.id)?.data.status !== 'pending');
       if (late) setGate({ kind: 'task', id: `task-${late.id}`, taskId: late.id, ring: false });
     }
-  }, [me, gate, logs, tasks, proofs]);
+  }, [me, gate, logs, tasks, proofs, resetHour]);
 
   useEffect(() => {
     const onDuty = (e: Event) => {
@@ -111,7 +118,7 @@ export function DutyHost() {
 
   return (
     <AnimatePresence>
-      {gate?.kind === 'mood' && <MoodGate key="mood" gateId={gate.id} onDone={close} />}
+      {gate?.kind === 'mood' && <MoodGate key="mood" gateId={gate.id} onDone={close} soft={gate.soft} />}
       {gate?.kind === 'task' && task && <TaskGate key="task" gateId={gate.id} task={task} onDone={close} />}
     </AnimatePresence>
   );
@@ -148,7 +155,7 @@ function Shell({ children, top }: { children: React.ReactNode; top: React.ReactN
 }
 
 /* ───── humor ───── */
-export function MoodGate({ gateId, onDone, test }: { gateId: string; onDone: () => void; test?: boolean }) {
+export function MoodGate({ gateId, onDone, test, soft }: { gateId: string; onDone: () => void; test?: boolean; soft?: boolean }) {
   const { me, save } = useAtlas();
   const { put } = useEntryActions();
   const [mood, setMood] = useState<Mood | null>(null);
@@ -157,12 +164,12 @@ export function MoodGate({ gateId, onDone, test }: { gateId: string; onDone: () 
   const [note, setNote] = useState('');
   const { left, snooze } = useSnooze(gateId);
   const done = () => {
-    if (!me || !mood || !emo) return;
+    if (!me || !mood || (!emo && !soft)) return;
     if (!test) {
       const at = new Date().toISOString();
       save('profiles', { ...me, mood, mentalBattery: batt, updatedAt: at });
       save('mood_logs', { id: uid(), profileId: me.id, mood, mentalBattery: batt, createdAt: at });
-      put('emotion', { title: emo, date: ymd(), body: note.trim() || undefined, data: { level: 3, via: 'checkin' } });
+      if (emo) put('emotion', { title: emo, date: ymd(), body: note.trim() || undefined, data: { level: 3, via: 'checkin' } });
       const slot = lastMoodSlot(readDuty());
       if (slot) localStorage.setItem(`my-atlas:mood-done:${ymd()}:${slot.toTimeString().slice(0, 5)}`, '1');
     }
@@ -170,7 +177,7 @@ export function MoodGate({ gateId, onDone, test }: { gateId: string; onDone: () 
     onDone();
   };
   return (
-    <Shell top={<><p className="text-[13px] font-semibold uppercase tracking-widest text-white/45">Check-in obrigatório{test ? ' · teste' : ''}</p><p className="mt-1 text-[32px] font-bold leading-tight tracking-tight">Como você está, {firstName(me?.displayName ?? '')}?</p></>}>
+    <Shell top={<><p className="text-[13px] font-semibold uppercase tracking-widest text-white/45">{soft ? 'Novo dia ☀️' : `Check-in obrigatório${test ? ' · teste' : ''}`}</p><p className="mt-1 text-[32px] font-bold leading-tight tracking-tight">Como você está{soft ? ' hoje' : ''}, {firstName(me?.displayName ?? '')}?</p></>}>
       <p className="mb-2 text-[13px] font-semibold text-white/60">Humor</p>
       <div className="grid grid-cols-5 gap-2">
         {MOOD_ORDER.map((m) => (
@@ -191,8 +198,8 @@ export function MoodGate({ gateId, onDone, test }: { gateId: string; onDone: () 
       </div>
       <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Quer contar mais? (opcional)" className="mt-4 w-full rounded-2xl bg-white/[0.08] p-4 text-[15px] outline-none placeholder:text-white/35" />
       <div className="mt-auto pt-6">
-        <button disabled={!mood || !emo} onClick={done} className="h-16 w-full rounded-full text-[18px] font-bold text-black transition disabled:opacity-30" style={{ background: EMERALD }}>Registrar e desligar</button>
-        {test ? <button onClick={onDone} className="mt-3 h-12 w-full text-[14px] text-white/50">Fechar teste</button>
+        <button disabled={!mood || (!emo && !soft)} onClick={done} className="h-16 w-full rounded-full text-[18px] font-bold text-black transition disabled:opacity-30" style={{ background: EMERALD }}>{soft ? 'Registrar' : 'Registrar e desligar'}</button>
+        {test || soft ? <button onClick={onDone} className="mt-3 h-12 w-full text-[14px] text-white/50">{soft ? 'Agora não' : 'Fechar teste'}</button>
           : left > 0 ? <button onClick={() => snooze('humor', onDone)} className="mt-3 h-14 w-full rounded-full bg-white/10 text-[15px] font-semibold">Adiar 10 min · restam {left}</button>
           : <p className="mt-4 text-center text-[13px] text-white/50">Sem adiamentos. Seu amor já foi avisado 👀</p>}
       </div>
@@ -322,6 +329,27 @@ function Approve({ p, onClose, onDecide }: { p: Entry; onClose: () => void; onDe
 }
 
 /* ───── configurações ───── */
+function DayReset() {
+  const { couple, updateCouple } = useAtlas();
+  const h = couple?.dayResetHour ?? DEFAULT_RESET_HOUR;
+  const [ask, setAsk] = useState(true);
+  useEffect(() => setAsk(localStorage.getItem('my-atlas:daily-mood') !== '0'), []);
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <div className="flex-1"><p className="text-[15px] font-medium">Virada do dia</p><p className="text-[12px] muted">Nesse horário o status de vocês zera e humor e bateria pedem um novo registro. Vale para os dois.</p></div>
+        <select value={h} onChange={(e) => updateCouple({ dayResetHour: Number(e.target.value) })} className="glass-thin rounded-full px-3 py-2 text-[15px] font-semibold tabular-nums outline-none">
+          {Array.from({ length: 24 }, (_, i) => <option key={i} value={i}>{String(i).padStart(2, '0')}:00</option>)}
+        </select>
+      </div>
+      <div className="flex items-center gap-3">
+        <div className="flex-1"><p className="text-[15px] font-medium">Perguntar o humor no novo dia</p><p className="text-[12px] muted">Na primeira vez que abrir o app depois da virada. Dá para deixar para depois.</p></div>
+        <Switch checked={ask} onChange={(v) => { setAsk(v); localStorage.setItem('my-atlas:daily-mood', v ? '1' : '0'); }} label="Perguntar humor" />
+      </div>
+    </>
+  );
+}
+
 export function DutySettings() {
   const [cfg, setCfg] = useState<DutyCfg>(DEFAULT);
   const [testing, setTesting] = useState(false);
@@ -330,6 +358,7 @@ export function DutySettings() {
   return (
     <Section className="mt-7" title="Compromissos obrigatórios">
       <Glass className="space-y-4 p-4">
+        <DayReset />
         <div className="flex items-center gap-3">
           <div className="flex-1"><p className="text-[15px] font-medium">Check-in de humor</p><p className="text-[12px] muted">Toca como alarme e só para quando você registrar humor e sentimento.</p></div>
           <Switch checked={cfg.moodOn} onChange={(v) => upd({ ...cfg, moodOn: v })} label="Check-in de humor" />

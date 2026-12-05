@@ -60,6 +60,9 @@ interface AtlasNativePlugin {
   testIsland(opts: { title: string; body: string }): Promise<void>;
   listen(opts: { lang: string; prompt?: string }): Promise<{ results: string[] }>;
   driveToken(opts: { interactive: boolean }): Promise<{ token: string }>;
+  downloadUpdate(o: { url: string }): Promise<{ path: string }>;
+  installUpdate(o: { path: string }): Promise<{ needsPermission: boolean }>;
+  addListener(event: 'updateProgress', cb: (e: { pct: number; got: number }) => void): Promise<{ remove: () => void }>;
   camPermissions(o?: { request?: boolean }): Promise<{ camera: boolean; mic: boolean }>;
   camLenses(): Promise<{ lenses: CamLens[] }>;
   camOpen(o: { id?: string; res: number; fps: number }): Promise<void>;

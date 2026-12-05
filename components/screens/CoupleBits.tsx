@@ -11,7 +11,7 @@ import { addDays, cn, daysBetween, firstName, timeAgo } from '@/lib/utils';
 export function RingAvatar({ p, size = 64 }: { p: Profile; size?: number }) {
   const r = size / 2 + 5;
   const c = 2 * Math.PI * r;
-  const v = p.pending ? 0 : p.mentalBattery / 100;
+  const v = p.pending || p.moodStale ? 0 : p.mentalBattery / 100;
   return (
     <div className="relative grid place-items-center" style={{ width: size + 16, height: size + 16 }}>
       <svg width={size + 16} height={size + 16} className="absolute inset-0 -rotate-90">
@@ -137,8 +137,8 @@ export function HouseholdCard() {
 export function BatteryRow({ p }: { p: Profile }) {
   return (
     <div className="flex items-center gap-2">
-      <Progress value={p.mentalBattery} className="flex-1" />
-      <span className="text-[11px] font-semibold tabular-nums">{p.mentalBattery}%</span>
+      <Progress value={p.moodStale ? 0 : p.mentalBattery} className="flex-1" />
+      <span className="text-[11px] font-semibold tabular-nums">{p.moodStale ? '—' : `${p.mentalBattery}%`}</span>
     </div>
   );
 }

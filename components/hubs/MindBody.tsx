@@ -387,6 +387,7 @@ const NEED_TIPS: Record<string, string> = {
 export function ListenFirst() {
   const { me, partner } = useAtlas();
   if (!me || !partner || partner.pending) return null;
+  if (partner.moodStale) return null;
   const low = partner.mentalBattery < 40 || ['cansado', 'estressado'].includes(partner.mood);
   if (!low) return null;
   const tip = partner.mood === 'estressado' ? NEED_TIPS.desabafar : partner.mentalBattery < 25 ? NEED_TIPS.silencio : NEED_TIPS.colo;

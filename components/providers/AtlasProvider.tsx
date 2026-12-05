@@ -8,6 +8,7 @@ import { useIsland } from '@/components/island/IslandProvider';
 import { CONTEXT_STATUS, HOUSE_TASKS, MOODS, NEEDS, PET_ACTIONS, statusOf, WATER_GOAL, WATER_STEP, type NeedKind, type PetActionKind } from '@/lib/constants';
 import { haptic, notifyNow } from '@/lib/native';
 import { activeSleep, fmtDuration } from '@/lib/body';
+import { DEFAULT_RESET_HOUR, isStale, periodKey } from '@/lib/daily';
 import { TABLES, deleteRow, emptyDB, ensureCouple, insertNudge, joinCouple as rpcJoin, loadAll, saveCouple, saveRow, subscribeAll } from '@/lib/db';
 import { createDemoData } from '@/lib/demo-data';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
@@ -343,10 +344,26 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
     write({ op: 'couple', row: couple, at: Date.now() });
   }, [write, sb]);
 
+  /* ───────── virada do dia: status some e humor/bateria pedem novo registro ───────── */
+  const resetHour = state?.couple.dayResetHour ?? DEFAULT_RESET_HOUR;
+  const [dayKey, setDayKey] = useState(() => periodKey(resetHour));
+  useEffect(() => {
+    const tick = () => setDayKey(periodKey(resetHour));
+    tick();
+    const i = window.setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearInterval(i); document.removeEventListener('visibilitychange', tick); };
+  }, [resetHour]);
+  const profilesView = useMemo(() => (state?.db.profiles ?? []).map((p) => {
+    const st = isStale(p.contextUpdatedAt, resetHour);
+    const ms = isStale(p.updatedAt, resetHour);
+    return st || ms ? { ...p, contextStatus: st ? null : p.contextStatus, moodStale: ms } : p;
+  }), [state?.db.profiles, resetHour, dayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* ───────── helpers de domínio ───────── */
-  const me = state?.db.profiles.find((p) => p.id === state.meId) ?? null;
+  const me = state ? profilesView.find((p) => p.id === state.meId) ?? null : null;
   const partner: Profile | null = state
-    ? state.db.profiles.find((p) => p.id !== state.meId) ??
+    ? profilesView.find((p) => p.id !== state.meId) ??
       { id: 'pending', role: me?.role === 'A' ? 'B' : 'A', displayName: 'Convide seu par', mood: 'em_paz', mentalBattery: 0, updatedAt: new Date().toISOString(), pending: true }
     : null;
 
@@ -541,7 +558,7 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
     };
   }, [status]);
 
-  const rows = useCallback(<K extends TableName>(t: K) => (state?.db[t] ?? []) as Tables[K][], [state]);
+  const rows = useCallback(<K extends TableName>(t: K) => (t === 'profiles' ? profilesView : state?.db[t] ?? []) as Tables[K][], [state, profilesView]);
 
   const value: AtlasCtx = {
     mode, status, error, state, me, partner, couple: state?.couple ?? null,

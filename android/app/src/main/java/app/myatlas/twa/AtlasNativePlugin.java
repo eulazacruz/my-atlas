@@ -501,6 +501,62 @@ public class AtlasNativePlugin extends Plugin {
     }
 
 
+
+    /* ───────── atualização dentro do app ───────── */
+    @PluginMethod
+    public void downloadUpdate(PluginCall call) {
+        String url = call.getString("url", "");
+        new Thread(() -> {
+            java.net.HttpURLConnection c = null;
+            try {
+                java.io.File dir = new java.io.File(getContext().getCacheDir(), "update");
+                dir.mkdirs();
+                java.io.File out = new java.io.File(dir, "Vivalo.apk");
+                java.net.URL u = new java.net.URL(url);
+                for (int hop = 0; hop < 5; hop++) {
+                    c = (java.net.HttpURLConnection) u.openConnection();
+                    c.setInstanceFollowRedirects(true);
+                    c.setConnectTimeout(20000); c.setReadTimeout(30000);
+                    int code = c.getResponseCode();
+                    if (code >= 300 && code < 400) { u = new java.net.URL(u, c.getHeaderField("Location")); c.disconnect(); continue; }
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    break;
+                }
+                long total = c.getContentLengthLong(), got = 0; int last = -1;
+                try (java.io.InputStream in = c.getInputStream(); java.io.FileOutputStream fo = new java.io.FileOutputStream(out)) {
+                    byte[] buf = new byte[64 * 1024]; int n;
+                    while ((n = in.read(buf)) > 0) {
+                        fo.write(buf, 0, n); got += n;
+                        int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                        if (pct != last) { last = pct; JSObject e = new JSObject(); e.put("pct", pct); e.put("got", got); notifyListeners("updateProgress", e); }
+                    }
+                }
+                JSObject r = new JSObject(); r.put("path", out.getAbsolutePath()); call.resolve(r);
+            } catch (Exception e) {
+                call.reject(e.getMessage() == null ? "Falha no download" : e.getMessage());
+            } finally { if (c != null) c.disconnect(); }
+        }).start();
+    }
+
+    @PluginMethod
+    public void installUpdate(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
+                Intent s = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
+                s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(s);
+                JSObject o = new JSObject(); o.put("needsPermission", true); call.resolve(o); return;
+            }
+            java.io.File f = new java.io.File(call.getString("path", ""));
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            JSObject o = new JSObject(); o.put("needsPermission", false); call.resolve(o);
+        } catch (Exception e) { call.reject(e.getMessage() == null ? "Não consegui abrir o instalador" : e.getMessage()); }
+    }
+
     /* ───────── Câmera Pro ───────── */
     private app.myatlas.twa.cam.CamEngine cam;
     private app.myatlas.twa.cam.CamEngine cam() {

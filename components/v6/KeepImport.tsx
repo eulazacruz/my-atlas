@@ -39,6 +39,8 @@ function Importer({ initial, onClose }: { initial: string; onClose: () => void }
   const [step, setStep] = useState<'text' | 'review'>(initial.trim() ? 'review' : 'text');
   const [scope, setScope] = useState<'individual' | 'shared'>('individual');
   const [edit, setEdit] = useState<string | null>(null);
+  const [asBills, setAsBills] = useState(false);
+  const [fixed, setFixed] = useState(false);
   const existing = rows('transactions');
   const parsed = useMemo(() => parseExpenses(text), [text]);
   const [list, setList] = useState<Row[]>([]);
@@ -63,7 +65,7 @@ function Importer({ initial, onClose }: { initial: string; onClose: () => void }
   const importAll = () => {
     if (!me) return;
     const now = new Date().toISOString();
-    chosen.forEach((r) => save('transactions', { id: uid(), createdBy: me.id, type: r.type, scope, amount: r.amount, description: r.description, category: r.category, occurredOn: r.date, createdAt: now }));
+    chosen.forEach((r) => { const id = uid(); const fx = fixed && r.type === 'expense'; save('transactions', { id, createdBy: me.id, type: r.type, scope, amount: r.amount, description: r.description, category: r.category, occurredOn: r.date, createdAt: now, paid: !(asBills && r.type === 'expense'), recurring: fx, series: fx ? id : null, dueDay: fx ? Number(r.date.slice(8, 10)) : null }); });
     playSound('celebrate');
     celebrate(`${chosen.length} lançamento${chosen.length > 1 ? 's' : ''} importado${chosen.length > 1 ? 's' : ''} 💸`);
     onClose();
@@ -94,6 +96,10 @@ function Importer({ initial, onClose }: { initial: string; onClose: () => void }
               <div className="grid grid-cols-2 gap-2">
                 <div className="glass-thin rounded-[18px] p-3"><p className="text-[11.5px] muted">Saídas</p><p className="text-[17px] font-bold tabular-nums">{money(outTotal)}</p></div>
                 <div className="glass-thin rounded-[18px] p-3"><p className="text-[11.5px] muted">Entradas</p><p className="text-[17px] font-bold tabular-nums">{money(inTotal)}</p></div>
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button onClick={() => setAsBills(!asBills)} className={cn('h-9 flex-1 rounded-full text-[12.5px] font-semibold', asBills ? 'bg-black text-white dark:bg-white dark:text-black' : 'glass-thin')}>⏳ São contas a pagar</button>
+                <button onClick={() => setFixed(!fixed)} className={cn('h-9 flex-1 rounded-full text-[12.5px] font-semibold', fixed ? 'bg-black text-white dark:bg-white dark:text-black' : 'glass-thin')}>🔁 Repetem todo mês</button>
               </div>
               {partner && !partner.pending && (
                 <div className="mt-3 flex rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.07]">

@@ -11,6 +11,7 @@ import { celebrate } from '@/lib/fx';
 import type { Entry, Transaction } from '@/lib/types';
 import { cn, firstName, money, MONTHS, parseMoney, ymd } from '@/lib/utils';
 import { EMERALD } from './kit';
+import { FinanceTools } from './FinanceTools';
 
 const inputCls = 'w-full rounded-2xl bg-black/[0.04] p-3 text-[15px] outline-none dark:bg-white/[0.06]';
 const isPaid = (t: Transaction) => t.paid !== false;
@@ -24,6 +25,7 @@ export function FinancePlan() {
       <Jars />
       <Cards />
       <FairSplit />
+      <FinanceTools />
     </div>
   );
 }

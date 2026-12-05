@@ -10,7 +10,10 @@ import { bookOf, loadBook, refLabel } from '@/lib/bible';
 import { celebrate, playSound } from '@/lib/fx';
 import { AtlasNative, isNative } from '@/lib/native';
 import { OVERVIEW } from '@/lib/study/books';
-import { INDUCTIVE, NOTES, PEOPLE, QUIZ, THEMES, TIMELINE } from '@/lib/study/extras';
+import { INDUCTIVE, NOTES as NOTES1, PEOPLE, QUIZ, THEMES, TIMELINE } from '@/lib/study/extras';
+import { NOTES2 } from '@/lib/study/notes2';
+import { type OrigWord, wordsIn } from '@/lib/study/words';
+const NOTES = { ...NOTES1, ...NOTES2 };
 import type { Entry } from '@/lib/types';
 import { cn, firstName, timeAgo, uid, ymd } from '@/lib/utils';
 import type { Ref } from './Desk';
@@ -26,17 +29,36 @@ const Tabs = <T extends string>({ v, set, opts }: { v: T; set: (t: T) => void; o
 
 /* ───── Estudo: notas do capítulo + panorama do livro ───── */
 export function StudyPane({ r, openRef }: { r?: Ref; openRef: (s: string) => void }) {
-  const [tab, setTab] = useState<'cap' | 'livro'>('cap');
+  const [tab, setTab] = useState<'cap' | 'palavras' | 'livro'>('cap');
   const ref = r ?? { book: 43, chapter: 1 };
+  const [words, setWords] = useState<OrigWord[] | null>(null);
+  useEffect(() => {
+    let on = true; setWords(null);
+    loadBook(ref.book).then((b) => { if (on) setWords(wordsIn((b[ref.chapter - 1] ?? []).join(' '), bookOf(ref.book).nt)); }).catch(() => setWords([]));
+    return () => { on = false; };
+  }, [ref.book, ref.chapter]);
   const note = NOTES[`${ref.book}:${ref.chapter}`];
   const ov = OVERVIEW[ref.book];
   const b = bookOf(ref.book);
   const avail = useMemo(() => Object.keys(NOTES).map((k) => k.split(':').map(Number) as [number, number]), []);
   return (
     <div className="flex h-full flex-col">
-      <Tabs v={tab} set={setTab} opts={[['cap', `${b.abbr} ${ref.chapter}`], ['livro', `Livro de ${b.name}`]]} />
+      <Tabs v={tab} set={setTab} opts={[['cap', `${b.abbr} ${ref.chapter}`], ['palavras', `Original${words?.length ? ` · ${words.length}` : ''}`], ['livro', `Livro de ${b.name}`]]} />
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-10">
-        {tab === 'cap' ? (note ? (
+        {tab === 'palavras' ? (
+          <>
+            <p className="pt-1 text-[13px] opacity-70">Palavras-chave deste capítulo no {b.nt ? 'grego' : 'hebraico'} original, com o número Strong para quem quiser se aprofundar.</p>
+            {words === null ? <p className="text-[13px] opacity-60">Procurando…</p> : words.length === 0 ? <Box><p className="text-[14px]">Nenhuma das palavras-chave do glossário aparece neste capítulo.</p></Box> : words.map((w) => (
+              <Box key={w.strong}>
+                <div className="flex items-baseline gap-2"><p className="text-[22px] font-semibold" style={{ fontFamily: 'serif' }}>{w.orig}</p><p className="text-[13px] italic opacity-70">{w.tr}</p><span className="ml-auto rounded-full bg-black/[0.06] px-2 py-0.5 text-[11px] font-bold dark:bg-white/[0.08]">{w.strong}</span></div>
+                <p className="text-[12px] font-semibold text-emerald-600 dark:text-emerald-400">“{w.pt.slice(0, 3).join('”, “')}”</p>
+                <p className="mt-1 text-[14px] leading-relaxed">{w.sentido}</p>
+                {w.nota && <p className="mt-1 text-[12.5px] opacity-70">💡 {w.nota}</p>}
+              </Box>
+            ))}
+            <p className="text-[11px] opacity-50">A tradução nem sempre usa a mesma palavra portuguesa para o mesmo termo original; o glossário mostra o sentido mais comum.</p>
+          </>
+        ) : tab === 'cap' ? (note ? (
           <>
             <p className="pt-1 text-[22px] font-bold leading-tight tracking-tight">{note.titulo}</p>
             <p className="text-[15px] leading-relaxed">{note.resumo}</p>

@@ -502,6 +502,86 @@ public class AtlasNativePlugin extends Plugin {
 
 
 
+
+    /* ───────── Reconhecimento de fala (treino por voz) ───────── */
+    private android.speech.SpeechRecognizer recog;
+    private boolean recogOn = false;
+    private String recogLang = "pt-BR";
+    private final StringBuilder recogText = new StringBuilder();
+
+    @PluginMethod
+    public void speechAvailable(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("available", android.speech.SpeechRecognizer.isRecognitionAvailable(getContext()));
+        o.put("mic", granted(android.Manifest.permission.RECORD_AUDIO));
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void listenStart(PluginCall call) {
+        if (!granted(android.Manifest.permission.RECORD_AUDIO)) {
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{ android.Manifest.permission.RECORD_AUDIO }, 9124);
+            call.reject("mic"); return;
+        }
+        recogLang = call.getString("lang", "pt-BR");
+        recogText.setLength(0);
+        recogOn = true;
+        getActivity().runOnUiThread(() -> { startRecog(); call.resolve(); });
+    }
+
+    private void startRecog() {
+        try {
+            if (recog != null) { recog.destroy(); recog = null; }
+            recog = android.speech.SpeechRecognizer.createSpeechRecognizer(getContext());
+            recog.setRecognitionListener(new android.speech.RecognitionListener() {
+                @Override public void onReadyForSpeech(android.os.Bundle b) { }
+                @Override public void onBeginningOfSpeech() { }
+                @Override public void onRmsChanged(float v) { JSObject o = new JSObject(); o.put("rms", v); notifyListeners("speechLevel", o); }
+                @Override public void onBufferReceived(byte[] b) { }
+                @Override public void onEndOfSpeech() { }
+                @Override public void onError(int e) {
+                    // silêncio ou nada reconhecido: continua ouvindo enquanto estiver ligado
+                    if (recogOn && (e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) { getActivity().runOnUiThread(() -> startRecog()); return; }
+                    if (recogOn && e == android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY) { new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (recogOn) startRecog(); }, 400); return; }
+                    recogOn = false;
+                    JSObject o = new JSObject(); o.put("error", e); o.put("text", recogText.toString()); notifyListeners("speechEnd", o);
+                }
+                @Override public void onResults(android.os.Bundle b) {
+                    java.util.ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (r != null && !r.isEmpty()) { if (recogText.length() > 0) recogText.append(' '); recogText.append(r.get(0)); }
+                    JSObject o = new JSObject(); o.put("text", recogText.toString()); o.put("final", true); notifyListeners("speech", o);
+                    if (recogOn) getActivity().runOnUiThread(() -> startRecog());
+                }
+                @Override public void onPartialResults(android.os.Bundle b) {
+                    java.util.ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    String part = r != null && !r.isEmpty() ? r.get(0) : "";
+                    JSObject o = new JSObject(); o.put("text", (recogText.length() > 0 ? recogText + " " : "") + part); o.put("final", false); notifyListeners("speech", o);
+                }
+                @Override public void onEvent(int t, android.os.Bundle b) { }
+            });
+            Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, recogLang);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L);
+            recog.startListening(i);
+        } catch (Exception e) {
+            recogOn = false;
+            JSObject o = new JSObject(); o.put("error", -1); o.put("text", recogText.toString()); notifyListeners("speechEnd", o);
+        }
+    }
+
+    @PluginMethod
+    public void listenStop(PluginCall call) {
+        recogOn = false;
+        getActivity().runOnUiThread(() -> {
+            try { if (recog != null) { recog.stopListening(); recog.destroy(); recog = null; } } catch (Exception ignored) { }
+            JSObject o = new JSObject(); o.put("text", recogText.toString()); notifyListeners("speechEnd", o);
+            call.resolve(o);
+        });
+    }
+
     /* ───────── atualização dentro do app ───────── */
     @PluginMethod
     public void downloadUpdate(PluginCall call) {

@@ -103,7 +103,7 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
       else if (st === 'rejected') { [title, body] = [`${name} devolveu a tarefa ↩️`, d.why ? `${r.title}: ${String(d.why).slice(0, 120)}` : r.title]; to = r.created_by; }
       else return null;
     } else if (r.kind === 'match') {
-      const G: Record<string, string> = { chess: 'xadrez ♟️', ludo: 'ludo 🎲', domino: 'dominó 🁫' };
+      const G: Record<string, string> = { chess: 'xadrez ♟️', ludo: 'ludo 🎲', domino: 'dominó 🁫', damas: 'damas ⛀' };
       const g = G[d.game] ?? 'jogo 🎮';
       link = 'app.myatlas://action/tool/games';
       if (type === 'INSERT') { if (!d.opponent || d.opponent === actor) return null; [title, body] = [`${name} te desafiou no ${g}`, d.prize ? `Valendo: ${String(d.prize).slice(0, 80)}` : 'Toque para jogar']; to = d.opponent; }
@@ -114,11 +114,12 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
         to = other;
       } else if (d.turnId && d.turnId !== 'bot' && d.turnId !== actor && d.turnId !== old?.data?.turnId) { [title, body] = [`${name} jogou — sua vez no ${g}`, 'Toque para fazer sua jogada']; to = d.turnId; }
       else return null;
-    } else if (['pause', 'repair', 'checkq', 'pact', 'lovemap'].includes(r.kind)) {
+    } else if (['pause', 'repair', 'checkq', 'pact', 'lovemap', 'qcheck'].includes(r.kind)) {
       link = 'app.myatlas://action/tool/crescer';
       const st = d.status, prev = old?.data?.status;
       if (r.kind === 'pause') { if (type !== 'INSERT') return null; [title, body] = [`${name} pediu uma pausa de ${d.minutes ?? 20} min 🌊`, 'Não é fuga: volta pra conversar. Respire também.']; }
       else if (r.kind === 'repair') { if (type !== 'INSERT') return null; [title, body] = [`${name}: “${String(r.title).slice(0, 90)}”`, 'Tentativa de reparo 🩹']; }
+      else if (r.kind === 'qcheck') { if (type !== 'INSERT') return null; [title, body] = [`${name} fez o check-in de hoje ⏱️`, 'Responda o seu para ver as respostas']; }
       else if (r.kind === 'lovemap') { if (type !== 'INSERT') return null; [title, body] = [`${name} respondeu o mapa do amor 🗺️`, 'Responda também para ver as respostas']; }
       else if (r.kind === 'checkq') {
         if (type === 'INSERT') [title, body] = [`${name} quer confirmar o que você quis dizer ❓`, String(r.title).slice(0, 140)];

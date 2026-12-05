@@ -11,10 +11,10 @@ import type { Entry } from '@/lib/types';
 import { cn, firstName, ymd } from '@/lib/utils';
 import { EMERALD } from '../kit';
 
-export type GameId = 'ludo' | 'domino' | 'chess';
+export type GameId = 'ludo' | 'domino' | 'chess' | 'damas';
 export type Mode = 'bot' | 'local' | 'online';
 export interface Seat { id: string; name: string; bot?: boolean }
-export const GAME_NAME: Record<GameId, string> = { ludo: 'Ludo', domino: 'Dominó', chess: 'Xadrez' };
+export const GAME_NAME: Record<GameId, string> = { ludo: 'Ludo', domino: 'Dominó', chess: 'Xadrez', damas: 'Damas' };
 
 export interface Setup { mode: Mode; level: number; seats: number; prize: string; teams?: 'casal' | 'contra' }
 export interface Session<S> {

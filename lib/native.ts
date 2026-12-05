@@ -60,6 +60,12 @@ interface AtlasNativePlugin {
   testIsland(opts: { title: string; body: string }): Promise<void>;
   listen(opts: { lang: string; prompt?: string }): Promise<{ results: string[] }>;
   driveToken(opts: { interactive: boolean }): Promise<{ token: string }>;
+  speechAvailable(): Promise<{ available: boolean; mic: boolean }>;
+  listenStart(o: { lang?: string }): Promise<void>;
+  listenStop(): Promise<{ text: string }>;
+  addListener(event: 'speech', cb: (e: { text: string; final: boolean }) => void): Promise<{ remove: () => void }>;
+  addListener(event: 'speechEnd', cb: (e: { text: string; error?: number }) => void): Promise<{ remove: () => void }>;
+  addListener(event: 'speechLevel', cb: (e: { rms: number }) => void): Promise<{ remove: () => void }>;
   downloadUpdate(o: { url: string }): Promise<{ path: string }>;
   installUpdate(o: { path: string }): Promise<{ needsPermission: boolean }>;
   addListener(event: 'updateProgress', cb: (e: { pct: number; got: number }) => void): Promise<{ remove: () => void }>;

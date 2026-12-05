@@ -13,13 +13,18 @@ import { Analyze, Received, Rewrite } from './coach';
 import { Bids, CheckQ, LoveMap, Manual, Pacts, Pause, Repair, Simulator } from './couple';
 import { BeforePost, Distortions, Drill, IfThen, PreMortem, Rule24, Tests, Thoughts } from './mind';
 import { dayIndex, LessonView, Row, streak, useLessonDone, weekKey } from './parts';
+import { CoupleMeeting, CoupleVision, OneOnOne, Okrs, Pdi, Questions36, QuickCheckin, Review, Values, Wheel, Wins } from './develop';
+import { Contacts, Scripts, useContactsDue } from './network';
+import { Oratory, PitchBuilder, VoiceTalk } from './voice';
 
-type Tab = 'hoje' | TrackId | 'coach';
+type Tab = 'hoje' | TrackId | 'coach' | 'voz' | 'rede' | 'vida';
 
 export function GrowTool() {
   const [page, setPage] = useSubNav<string>('');
   const [tab, setTab] = useState<Tab>('hoje');
   const [ask, setAsk] = useState<{ quote: string; question: string } | undefined>();
+  const [pitch, setPitch] = useState<string | undefined>();
+  const due = useContactsDue();
   const go = (p: string) => setPage(p);
 
   if (page.startsWith('lesson:')) {
@@ -47,13 +52,32 @@ export function GrowTool() {
     case 'analyze': return <Analyze onRewrite={() => go('rewrite')} />;
     case 'received': return <Received onAsk={(quote, question) => { setAsk({ quote, question }); go('check'); }} />;
     case 'rewrite': return <Rewrite />;
+    case 'voicetalk': return <VoiceTalk />;
+    case 'oratory': return <Oratory key={pitch ?? 'free'} preset={pitch} />;
+    case 'pitch': return <PitchBuilder onPractice={(t) => { setPitch(`Seu pitch: “${t.slice(0, 140)}${t.length > 140 ? '…' : ''}”`); go('oratory'); }} />;
+    case 'contacts': return <Contacts />;
+    case 'scripts': return <Scripts />;
+    case 'pdi': return <Pdi />;
+    case 'wins': return <Wins />;
+    case 'oneonone': return <OneOnOne />;
+    case 'okr': return <Okrs />;
+    case 'wheel': return <Wheel />;
+    case 'values': return <Values />;
+    case 'review-week': return <Review kind="week" />;
+    case 'review-year': return <Review kind="year" />;
+    case 'meet': return <CoupleMeeting />;
+    case 'q36': return <Questions36 />;
+    case 'vision': return <CoupleVision />;
+    case 'qcheck': return <QuickCheckin />;
   }
 
   return (
     <div className="pb-6">
-      <Pills<Tab> value={tab} onChange={setTab} options={[['hoje', 'Hoje'], ['casal', 'Casal'], ['mente', 'Mente'], ['coach', 'Coach'], ['trabalho', 'Trabalho'], ['dinheiro', 'Dinheiro']]} />
+      <Pills<Tab> value={tab} onChange={setTab} options={[['hoje', 'Hoje'], ['casal', 'Casal'], ['mente', 'Mente'], ['coach', 'Coach'], ['voz', 'Voz'], ['trabalho', 'Trabalho'], ['rede', due ? `Rede · ${due}` : 'Rede'], ['vida', 'Vida'], ['dinheiro', 'Dinheiro']]} />
       {tab === 'hoje' && <Today go={go} />}
       {tab === 'casal' && <TrackTab id="casal" go={go} tools={[
+        ['meet', '🫶', 'Encontro semanal', 'Roteiro de 25 minutos a dois'],
+        ['qcheck', '⏱️', 'Check-in de 5 minutos', 'Três perguntas por dia'],
         ['pause', '⏸️', 'Botão de pausa', 'Quando a conversa esquentar'],
         ['repair', '🩹', 'Tentativa de reparo', 'Frases que desarmam a briga'],
         ['check', '❓', 'Você quis dizer…?', 'Pergunte antes de supor'],
@@ -62,6 +86,9 @@ export function GrowTool() {
         ['bids', '🤲', 'Convites e placar 5:1', 'Pequenas respostas, grande diferença'],
         ['pacts', '🤝', 'Combinados do casal', 'Acordos aceitos pelos dois'],
         ['sim', '🎭', 'Simulador de conversas', 'Treine antes de viver'],
+        ['voicetalk', '🎙️', 'Conversa difícil por voz', 'Responda em voz alta'],
+        ['q36', '💬', '36 perguntas', 'Para se aproximar ainda mais'],
+        ['vision', '🔭', 'Visão do casal', 'Missão, valores e metas 1/5/10 anos'],
         ['test:love', '💝', 'Como me sinto amado(a)', 'Teste a dois'],
         ['test:conflict', '⚔️', 'Meu estilo em conflitos', 'Teste a dois'],
       ]} />}
@@ -83,7 +110,39 @@ export function GrowTool() {
           <Row emoji="❓" title="Você quis dizer…?" sub="Mande uma pergunta de checagem" onClick={() => go('check')} />
         </div>
       )}
-      {tab === 'trabalho' && <TrackTab id="trabalho" go={go} tools={[['premortem', '⚰️', 'Pré-mortem', 'Antes de uma decisão grande'], ['analyze', '🧑‍🏫', 'Revisar mensagem', 'E-mails e conversas difíceis']]} />}
+      {tab === 'trabalho' && <TrackTab id="trabalho" go={go} tools={[
+        ['pdi', '🧗', 'Plano de desenvolvimento', 'Competências, ações e prazo'],
+        ['wins', '🏅', 'Diário de conquistas', 'Para avaliação e aumento'],
+        ['oneonone', '☕', 'Reuniões 1:1', 'Com a sua equipe'],
+        ['okr', '🎯', 'Metas do trimestre', 'Objetivos e resultados-chave'],
+        ['voicetalk', '🎙️', 'Treinar conversa difícil', 'Feedback, aumento, dizer não'],
+        ['premortem', '⚰️', 'Pré-mortem', 'Antes de uma decisão grande'],
+        ['analyze', '🧑‍🏫', 'Revisar mensagem', 'E-mails e conversas difíceis'],
+      ]} />}
+      {tab === 'voz' && (
+        <div className="space-y-2.5">
+          <div className="glass mb-3 p-4"><p className="text-[16px] font-bold">Treino por voz</p><p className="mt-1 text-[13.5px] muted">Fale em voz alta e receba feedback. Usa o reconhecimento de voz do próprio celular.</p></div>
+          <Row emoji="🎙️" title="Conversa difícil por voz" sub="Casal, trabalho e networking" onClick={() => go('voicetalk')} />
+          <Row emoji="🎤" title="Oratória" sub="Ritmo, vícios de linguagem e repetições" onClick={() => { setPitch(undefined); go('oratory'); }} />
+          <Row emoji="🚀" title="Minha apresentação pessoal" sub="Monte e treine seu pitch de 30s" onClick={() => go('pitch')} />
+        </div>
+      )}
+      {tab === 'rede' && (
+        <div className="space-y-2.5">
+          <Row emoji="🤝" title="Mapa de contatos" sub="Quem, quando e o que conversaram" badge={due} onClick={() => go('contacts')} />
+          <Row emoji="✉️" title="Roteiros e perguntas" sub="Mensagens prontas e quebra-gelos" onClick={() => go('scripts')} />
+          <Row emoji="🎙️" title="Treinar abordagem por voz" sub="Evento e pedido de indicação" onClick={() => go('voicetalk')} />
+          <Row emoji="🚀" title="Minha apresentação pessoal" sub="Pitch de 30 segundos" onClick={() => go('pitch')} />
+        </div>
+      )}
+      {tab === 'vida' && (
+        <div className="space-y-2.5">
+          <Row emoji="🛞" title="Roda da vida" sub="Como estão as 8 áreas da sua vida" onClick={() => go('wheel')} />
+          <Row emoji="🧭" title="Meus valores" sub="Os 5 que guiam suas decisões" onClick={() => go('values')} />
+          <Row emoji="🗓️" title="Revisão da semana" sub="Vitórias, lições e prioridades" onClick={() => go('review-week')} />
+          <Row emoji="🎆" title={`Retrospectiva ${new Date().getFullYear()}`} sub="Feche o ano com gratidão e intenção" onClick={() => go('review-year')} />
+        </div>
+      )}
       {tab === 'dinheiro' && <TrackTab id="dinheiro" go={go} tools={[['rule24', '⏳', 'Regra das 24 horas', 'Antes de comprar por impulso'], ['test:money', '💸', 'Minhas crenças sobre dinheiro', 'Teste a dois']]} />}
     </div>
   );

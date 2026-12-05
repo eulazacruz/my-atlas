@@ -17,12 +17,22 @@ import dynamic from 'next/dynamic';
 const LudoGame = dynamic(() => import('./board/Ludo').then((m) => m.LudoGame), { ssr: false });
 const DominoGame = dynamic(() => import('./board/Domino').then((m) => m.DominoGame), { ssr: false });
 const ChessGame = dynamic(() => import('./board/Chess').then((m) => m.ChessGame), { ssr: false });
+const DamasGame = dynamic(() => import('./board/Damas').then((m) => m.DamasGame), { ssr: false });
+const Termo = dynamic(() => import('./board/Solo').then((m) => m.Termo), { ssr: false });
+const Forca = dynamic(() => import('./board/Solo').then((m) => m.Forca), { ssr: false });
+const Sudoku = dynamic(() => import('./board/Solo').then((m) => m.Sudoku), { ssr: false });
+const Naval = dynamic(() => import('./board/Solo').then((m) => m.Naval), { ssr: false });
 
-type G = 'menu' | 'know' | 'quiz' | 'memory' | 'run' | 'ludo' | 'domino' | 'chess';
+type G = 'menu' | 'know' | 'quiz' | 'memory' | 'run' | 'ludo' | 'domino' | 'chess' | 'damas' | 'termo' | 'forca' | 'sudoku' | 'naval';
 const GAMES = [
   { id: 'ludo', emoji: '🎲', t: 'Ludo', h: 'Online, computador ou no mesmo celular' },
   { id: 'domino', emoji: '🁫', t: 'Dominó', h: 'A dois ou em duplas, até 6 pontos' },
   { id: 'chess', emoji: '♟️', t: 'Xadrez', h: 'Com relógio, dica e 4 níveis' },
+  { id: 'damas', emoji: '⛀', t: 'Damas', h: 'Regras brasileiras, online ou contra o computador' },
+  { id: 'termo', emoji: '🟩', t: 'Termo', h: 'Descubra a palavra do dia em 6 tentativas' },
+  { id: 'forca', emoji: '🪢', t: 'Forca', h: 'Bíblia, comidas, lugares e mais' },
+  { id: 'sudoku', emoji: '🧩', t: 'Sudoku', h: 'Três níveis de dificuldade' },
+  { id: 'naval', emoji: '⚓', t: 'Batalha naval', h: 'Afunde a frota do computador' },
   { id: 'know', emoji: '💞', t: 'Quanto você me conhece?', h: 'Acerte as respostas do seu amor' },
   { id: 'quiz', emoji: '📖', t: 'Quiz bíblico', h: 'Ganhe XP para o seu pet' },
   { id: 'memory', emoji: '🧠', t: 'Memória', h: 'Com as fotos de vocês' },
@@ -54,6 +64,11 @@ export function GamesTool() {
         {g === 'ludo' && <LudoGame />}
         {g === 'domino' && <DominoGame />}
         {g === 'chess' && <ChessGame />}
+        {g === 'damas' && <DamasGame />}
+        {g === 'termo' && <Termo />}
+        {g === 'forca' && <Forca />}
+        {g === 'sudoku' && <Sudoku />}
+        {g === 'naval' && <Naval />}
       </div>
     );
   return (

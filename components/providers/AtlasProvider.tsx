@@ -200,6 +200,10 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
       if (t === 'prayers') pushRef.current({ kind: 'prayer', title: `${who} pediu oração 🙏`, subtitle: row.title });
       if (t === 'entries') {
         const k = row.kind as string;
+        if (k === 'pause') pushRef.current({ kind: 'need', title: `${who} pediu uma pausa de ${row.data?.minutes ?? 20} min 🌊`, subtitle: 'Não é fuga: volta pra conversar. Respire também.', avatar: { name: who }, duration: 9000 });
+        if (k === 'repair') pushRef.current({ kind: 'status', title: `${who}: “${row.title}”`, subtitle: 'Tentativa de reparo 🩹', avatar: { name: who }, duration: 9000 });
+        if (k === 'checkq') pushRef.current({ kind: 'status', title: `${who} quer confirmar o que você quis dizer ❓`, subtitle: row.title, avatar: { name: who }, duration: 8000 });
+        if (k === 'pact') pushRef.current({ kind: 'status', title: `${who} propôs um combinado 🤝`, subtitle: row.title, avatar: { name: who }, duration: 7000 });
         if (k === 'sos') pushRef.current({ kind: 'need', title: `${who} precisa de você agora 🫂`, subtitle: 'Momento de ansiedade — liga ou manda um carinho', avatar: { name: who }, duration: 10000, actions: [{ label: 'Mandar carinho', primary: true, onClick: () => window.dispatchEvent(new Event('atlas:send-love')) }, { label: 'Ok' }] });
         if (k === 'prayed' && (!row.data?.to || row.data.to === myId)) pushRef.current({ kind: 'bible', title: `${who} orou pelo seu pedido 🙏`, subtitle: row.title, avatar: { name: who } });
         if (k === 'devotional') pushRef.current({ kind: 'bible', title: `${who} escreveu o devocional de hoje ✍️`, subtitle: row.title, avatar: { name: who } });

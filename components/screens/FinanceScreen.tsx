@@ -13,6 +13,7 @@ import { useUI } from '@/components/providers/UIProvider';
 import { Avatar, Glass, IconButton, PageHeader, Progress, Section, Segmented } from '@/components/ui/primitives';
 import { ACCENT } from '@/lib/constants';
 import { Vault } from './Vault';
+import { FinancePlan } from '@/components/v6/FinancePlan';
 import { addDays, cn, firstName, fmtDay, money, MONTHS, WEEK_LETTERS, ymd } from '@/lib/utils';
 
 export function FinanceScreen() {
@@ -38,7 +39,7 @@ export function FinanceScreen() {
   const { resolvedTheme } = useTheme();
   const [tab, setTab] = useState<'all' | 'shared' | 'individual'>('all');
   const [showAll, setShowAll] = useState(false);
-  const [area, setArea] = useSticky<'wallet' | 'vault'>('fin-area', 'wallet');
+  const [area, setArea] = useSticky<'wallet' | 'plan' | 'vault'>('fin-area', 'wallet');
   if (!me || !couple) return null;
 
   const now = new Date();
@@ -91,9 +92,9 @@ export function FinanceScreen() {
         }
       />
       <div className="mb-6">
-        <Segmented id="fin-area" value={area} onChange={setArea} options={[{ value: 'wallet', label: 'Carteira' }, { value: 'vault', label: 'Cofre 🔒' }]} />
+        <Segmented id="fin-area" value={area} onChange={setArea} options={[{ value: 'wallet', label: 'Carteira' }, { value: 'plan', label: 'Planejar' }, { value: 'vault', label: 'Cofre 🔒' }]} />
       </div>
-      {area === 'vault' ? <Vault /> : <>
+      {area === 'vault' ? <Vault /> : area === 'plan' ? <FinancePlan /> : <>
       <div className="mb-4 flex items-center justify-between">
         <button onClick={() => shift(-1)} className="glass-thin grid h-10 w-10 place-items-center rounded-full" aria-label="Mês anterior"><ChevronLeft size={18} /></button>
         <div className="text-center">

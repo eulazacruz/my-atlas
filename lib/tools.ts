@@ -9,6 +9,7 @@ export const TOOL_META: Record<string, ToolMeta> = {
   games: { title: 'Jogos', hint: 'Ludo, dominó, xadrez e mais', emoji: '🎮', tab: 'more' },
   musica: { title: 'Música', hint: 'Controle o que está tocando em qualquer app', emoji: '🎧', tab: 'more' },
   iptv: { title: 'TV (IPTV)', hint: 'Sua lista de canais M3U', emoji: '📺', tab: 'more' },
+  crescer: { title: 'Crescer', hint: 'Comunicação, psicologia e coach', emoji: '🌱', tab: 'more' },
   camera: { title: 'Câmera Pro', hint: 'Controles manuais e LUTs', emoji: '🎥', tab: 'more' },
   livros: { title: 'Livros', hint: 'Leitor com capas, ouvir e modos', emoji: '📚', tab: 'more' },
   reclamacoes: { title: 'Reclame Aqui', hint: 'Reclamações do casal com prazo', emoji: '📢', tab: 'more' },

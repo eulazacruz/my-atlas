@@ -48,6 +48,12 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
   if (cd && type === 'UPDATE' && (cd.status === 'progress' || cd.status === 'resolved')) actor = cd.against;
   if (table === 'entries' && r.kind === 'task_proof' && type === 'UPDATE') actor = r.data?.approver ?? actor;
   if (table === 'entries' && r.kind === 'match' && type === 'UPDATE') actor = r.data?.lastBy ?? actor;
+  if (table === 'entries' && (r.kind === 'checkq' || r.kind === 'pact') && type === 'UPDATE') {
+    // quem respondeu/aceitou é o par de quem criou
+    const { data: c } = await sb.from('profiles').select('couple_id').eq('id', r.created_by).single();
+    const { data: o } = await sb.from('profiles').select('id').eq('couple_id', c?.couple_id).neq('id', r.created_by).limit(1);
+    actor = o?.[0]?.id ?? actor;
+  }
   if (!actor) return null;
   const { data: who } = await sb.from('profiles').select('display_name, couple_id').eq('id', actor).single();
   if (!who?.couple_id) return null;
@@ -108,6 +114,21 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
         to = other;
       } else if (d.turnId && d.turnId !== 'bot' && d.turnId !== actor && d.turnId !== old?.data?.turnId) { [title, body] = [`${name} jogou — sua vez no ${g}`, 'Toque para fazer sua jogada']; to = d.turnId; }
       else return null;
+    } else if (['pause', 'repair', 'checkq', 'pact', 'lovemap'].includes(r.kind)) {
+      link = 'app.myatlas://action/tool/crescer';
+      const st = d.status, prev = old?.data?.status;
+      if (r.kind === 'pause') { if (type !== 'INSERT') return null; [title, body] = [`${name} pediu uma pausa de ${d.minutes ?? 20} min 🌊`, 'Não é fuga: volta pra conversar. Respire também.']; }
+      else if (r.kind === 'repair') { if (type !== 'INSERT') return null; [title, body] = [`${name}: “${String(r.title).slice(0, 90)}”`, 'Tentativa de reparo 🩹']; }
+      else if (r.kind === 'lovemap') { if (type !== 'INSERT') return null; [title, body] = [`${name} respondeu o mapa do amor 🗺️`, 'Responda também para ver as respostas']; }
+      else if (r.kind === 'checkq') {
+        if (type === 'INSERT') [title, body] = [`${name} quer confirmar o que você quis dizer ❓`, String(r.title).slice(0, 140)];
+        else if (st === 'answered' && prev !== 'answered') { [title, body] = [`${name} respondeu sua pergunta 💬`, String(d.answer ?? '').slice(0, 140)]; to = r.created_by; }
+        else return null;
+      } else if (r.kind === 'pact') {
+        if (type === 'INSERT') [title, body] = [`${name} propôs um combinado 🤝`, String(r.title).slice(0, 140)];
+        else if (st === 'active' && prev !== 'active') { [title, body] = [`${name} aceitou o combinado 🤝`, String(r.title).slice(0, 140)]; to = r.created_by; }
+        else return null;
+      }
     } else if (r.kind === 'duty_miss') {
       [title, body] = r.title === 'humor' ? [`${name} adiou o check-in de humor 👀`, 'Manda uma mensagem pra saber como está'] : [`${name} adiou uma tarefa obrigatória 👀`, r.title];
     } else

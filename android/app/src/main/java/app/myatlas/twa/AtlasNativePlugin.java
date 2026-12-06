@@ -1,6 +1,8 @@
 package app.myatlas.twa;
 
 import android.content.Context;
+import android.content.pm.ActivityInfo;
+import android.view.WindowInsetsController;
 import android.content.Intent;
 import android.graphics.Rect;
 import android.provider.Settings;
@@ -43,6 +45,30 @@ import org.json.JSONObject;
 
 @CapacitorPlugin(name = "AtlasNative", requestCodes = {4711})
 public class AtlasNativePlugin extends Plugin {
+
+    /** Jogo: gira a tela (paisagem/retrato) e esconde as barras do sistema */
+    @PluginMethod
+    public void setOrientation(PluginCall call) {
+        final String mode = call.getString("mode", "portrait");
+        final boolean imm = Boolean.TRUE.equals(call.getBoolean("immersive", false));
+        getActivity().runOnUiThread(() -> {
+            try {
+                int o = "landscape".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : "auto".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+                getActivity().setRequestedOrientation(o);
+                View decor = getActivity().getWindow().getDecorView();
+                if (Build.VERSION.SDK_INT >= 30) {
+                    WindowInsetsController c = getActivity().getWindow().getInsetsController();
+                    if (c != null) {
+                        if (imm) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
+                        else c.show(WindowInsets.Type.systemBars());
+                    }
+                } else {
+                    decor.setSystemUiVisibility(imm ? (View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE) : 0);
+                }
+            } catch (Exception ignored) { }
+            call.resolve();
+        });
+    }
 
     @PluginMethod
     public void getCutout(PluginCall call) {

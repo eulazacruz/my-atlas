@@ -58,6 +58,7 @@ interface AtlasNativePlugin {
   setIslandOverlay(opts: { enabled: boolean; dx: number; dy: number; scale: number }): Promise<void>;
   openOverlaySettings(): Promise<void>;
   testIsland(opts: { title: string; body: string }): Promise<void>;
+  setOrientation(o: { mode: 'landscape' | 'portrait' | 'auto'; immersive?: boolean }): Promise<void>;
   listen(opts: { lang: string; prompt?: string }): Promise<{ results: string[] }>;
   driveToken(opts: { interactive: boolean }): Promise<{ token: string }>;
   speechAvailable(): Promise<{ available: boolean; mic: boolean }>;

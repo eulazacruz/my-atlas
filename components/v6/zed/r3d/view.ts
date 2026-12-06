@@ -12,7 +12,7 @@ const ELEV = 0.8; // ~46°
 const YAW = Math.PI / 4;
 
 interface ChunkRec { g: THREE.Group; doors: Map<number, { o: THREE.Group; k: string }>; wins: Map<number, { o: THREE.Group; k: string }> }
-interface ActorRec { a: Actor; seen: number; lx: number; ly: number; sp: number; label?: THREE.Sprite; dying?: number }
+interface ActorRec { a: Actor; seen: number; lx: number; ly: number; sp: number; label?: THREE.Sprite; dying?: number; dx: number; dy: number; moving: boolean }
 
 export class View3D {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
@@ -20,7 +20,7 @@ export class View3D {
   B: Builder; chunks = new Map<number, ChunkRec>(); roofs = new Map<number, THREE.Group>(); pending: number[] = [];
   actors = new Map<string, ActorRec>(); pools: { m: Actor[]; f: Actor[] } = { m: [], f: [] };
   decals: THREE.InstancedMesh; decalN = -1; piles: THREE.InstancedMesh; flames: THREE.InstancedMesh; heli: THREE.Group | null = null;
-  dist = 27; camTarget = new THREE.Vector3(); quality: number; shake = 0; t = 0;
+  dist = 27; shiftPx = 0; curShift = 0; lastBuild = 0; camTarget = new THREE.Vector3(); quality: number; shake = 0; t = 0;
   ray = new THREE.Raycaster(); groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   explored = new Uint8Array(MW * MH);
   constructor(public canvas: HTMLCanvasElement, public w: World, public A: ZAssets, quality = 2) {
@@ -53,8 +53,9 @@ export class View3D {
     this.flames = new THREE.InstancedMesh(fg, fm, 120); this.flames.count = 0; this.flames.frustumCulled = false; this.scene.add(this.flames);
   }
 
-  resize(wd: number, ht: number) { this.renderer.setSize(wd, ht, false); this.camera.aspect = wd / Math.max(1, ht); this.camera.updateProjectionMatrix(); }
-  zoom(k: number) { this.dist = Math.max(13, Math.min(48, this.dist * k)); }
+  resize(wd: number, ht: number) { this.renderer.setSize(wd, ht, false); this.camera.aspect = wd / Math.max(1, ht); this.camera.updateProjectionMatrix(); if (!this.zoomed) this.dist = wd > ht ? 21 : 27; }
+  zoomed = false;
+  zoom(k: number) { this.zoomed = true; this.dist = Math.max(13, Math.min(48, this.dist * k)); }
 
   /* direção do joystick (tela) → direção no mapa */
   screenToWorldDir(dx: number, dy: number) {
@@ -83,7 +84,8 @@ export class View3D {
     for (const [k, c] of this.chunks) if (!want.has(k)) { this.disposeGroup(c.g); for (const d of c.doors.values()) this.disposeGroup(d.o); for (const d of c.wins.values()) this.disposeGroup(d.o); this.chunks.delete(k); }
     const missing = [...want].filter((k) => !this.chunks.has(k)).sort((a, b) => Math.hypot((a % 100) - pcx, Math.floor(a / 100) - pcy) - Math.hypot((b % 100) - pcx, Math.floor(b / 100) - pcy));
     // um por quadro (o primeiro de todos de uma vez, para não começar no vazio)
-    const n = this.chunks.size === 0 ? missing.length : Math.min(1, missing.length);
+    const n = this.chunks.size === 0 ? missing.length : this.t - this.lastBuild > 0.1 ? Math.min(1, missing.length) : 0;
+    if (n) this.lastBuild = this.t;
     for (let i = 0; i < n; i++) this.buildChunk(missing[i]);
     // telhados dos prédios dentro dos blocos
     const keepRoof = new Set<number>();
@@ -126,7 +128,7 @@ export class View3D {
   getActor(key: string, sex: 'm' | 'f') {
     let r = this.actors.get(key);
     if (r && r.a.sex !== sex) { this.release(key); r = undefined; }
-    if (!r) { const a = this.pools[sex].pop() ?? new Actor(this.A, sex); a.key = ''; a.revive(); a.root.visible = true; this.scene.add(a.root); r = { a, seen: 0, lx: NaN, ly: NaN, sp: 0 }; this.actors.set(key, r); }
+    if (!r) { const a = this.pools[sex].pop() ?? new Actor(this.A, sex); a.key = ''; a.revive(); a.root.visible = true; this.scene.add(a.root); r = { a, seen: 0, lx: NaN, ly: NaN, sp: 0, dx: NaN, dy: NaN, moving: false }; this.actors.set(key, r); }
     return r;
   }
   release(key: string) {
@@ -168,6 +170,8 @@ export class View3D {
     this.camera.position.copy(this.camTarget).add(off);
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 3); this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.3; this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.3; }
     this.camera.lookAt(this.camTarget);
+    this.curShift += (this.shiftPx - this.curShift) * Math.min(1, dt * 8);
+    { const sz = this.renderer.getSize(new THREE.Vector2()); if (Math.abs(this.curShift) > 0.5) this.camera.setViewOffset(sz.x, sz.y, this.curShift, 0, sz.x, sz.y); else this.camera.clearViewOffset(); }
     // recorte e telhados
     const myB = w.m.bld[idx(Math.floor(me.x), Math.floor(me.y))];
     const inside = myB >= 0 && w.m.buildings[myB]?.prefab === undefined;
@@ -212,9 +216,9 @@ export class View3D {
       r.a.setLook(p.look as Look3);
       const it = p.hand >= 0 ? p.inv[p.hand] : null; const wep = it?.d ?? null; const def = wep ? ITEMS[wep] : null;
       r.a.setWeapon(wep && (def?.cat === 'gun' || def?.cat === 'melee') ? wep : p.flash ? 'lanterna' : null);
-      const sp = this.speed(r, p.x, p.y, dt);
-      r.a.update(dt, { x: p.x, y: p.y, dir: p.dir, speed: sp, run: p.run, sneak: p.sneak, dead: p.dead, sleeping: p.sleeping, busy: p.action ? (/Barric|Martel|Constr|Prega/.test(p.action.name) ? 'work' : 'pickup') : null, weapon: wep, gun: def?.cat === 'gun', swing: p.swing, shot: p.shot }, null);
-      r.a.root.position.y = this.floorY(p.x, p.y);
+      const sm = this.smooth(r, p.x, p.y, dt, p.id === w.me); const sp = sm.sp;
+      r.a.update(dt, { x: sm.x, y: sm.y, dir: p.dir, speed: sp, run: p.run, sneak: p.sneak, dead: p.dead, sleeping: p.sleeping, busy: p.action ? (/Barric|Martel|Constr|Prega/.test(p.action.name) ? 'work' : 'pickup') : null, weapon: wep, gun: def?.cat === 'gun', swing: p.swing, shot: p.shot }, null);
+      r.a.root.position.y = this.floorY(sm.x, sm.y);
       if (p.id !== w.me && !r.label) { r.label = this.label(p.name); r.a.root.add(r.label); r.label.position.set(0, 2.25, 0); }
       if (p.id === w.me && p.shot > 0 && def && isRifle(wep)) this.shake = Math.max(this.shake, 0.4);
     }
@@ -230,13 +234,12 @@ export class View3D {
       r.a.root.visible = r.seen > 0.02;
       if (!r.a.root.visible) continue;
       r.a.setLook(lk, { type: z.type, seed: z.seed });
-      const sp = this.speed(r, z.x, z.y, dt);
-      const tooFar = !near(z.x, z.y, 30) || animated > 60;
-      if (!tooFar) animated++;
+      const sm = this.smooth(r, z.x, z.y, dt); const sp = sm.sp;
+      animated++; r.a.root.visible = r.seen > 0.02 && animated < 70;
       const tgt = z.target ? w.players.get(z.target) : null;
       const attacking = !!tgt && Math.hypot(tgt.x - z.x, tgt.y - z.y) < 1.3 && z.st === 'chase';
-      r.a.update(tooFar ? dt * 0.5 : dt, { x: z.x, y: z.y, dir: z.dir, speed: z.stun > 0 ? 0 : sp, down: z.down > 0, crawl: z.type === 'crawler', attack: attacking || z.st === 'bang', hit: z.stun > 0 ? Math.min(1, z.stun * 3) : 0 }, z.type);
-      r.a.root.position.y = this.floorY(z.x, z.y);
+      r.a.update(dt, { x: sm.x, y: sm.y, dir: z.dir, speed: z.stun > 0 ? 0 : sp, down: z.down > 0, crawl: z.type === 'crawler', attack: attacking || z.st === 'bang', hit: z.stun > 0 ? Math.min(1, z.stun * 3) : 0 }, z.type);
+      r.a.root.position.y = this.floorY(sm.x, sm.y);
     }
     // corpos (perto) com a pose da morte
     let corpses = 0;
@@ -265,9 +268,14 @@ export class View3D {
     for (let j = -10; j <= 10; j++) for (let i = -10; i <= 10; i++) { const x = Math.floor(me.x) + i, y = Math.floor(me.y) + j; if (inb(x, y)) this.explored[idx(x, y)] = 1; }
     this.renderer.render(this.scene, this.camera);
   }
-  speed(r: ActorRec, x: number, y: number, dt: number) {
-    if (!Number.isNaN(r.lx) && dt > 0) { const v = Math.hypot(x - r.lx, y - r.ly) / dt; r.sp += (Math.min(9, v) - r.sp) * Math.min(1, dt * 10); }
-    r.lx = x; r.ly = y; return r.sp;
+  /** posição exibida suavizada (zumbis e o par chegam em saltos pela rede) e velocidade com histerese */
+  smooth(r: ActorRec, x: number, y: number, dt: number, snap = false) {
+    if (Number.isNaN(r.dx) || snap || Math.hypot(x - r.dx, y - r.dy) > 3) { r.dx = x; r.dy = y; }
+    else { const k = 1 - Math.exp(-dt * 14); r.dx += (x - r.dx) * k; r.dy += (y - r.dy) * k; }
+    if (!Number.isNaN(r.lx) && dt > 0) { const v = Math.min(9, Math.hypot(r.dx - r.lx, r.dy - r.ly) / dt); r.sp += (v - r.sp) * Math.min(1, dt * 6); }
+    r.lx = r.dx; r.ly = r.dy;
+    if (r.moving ? r.sp < 0.12 : r.sp > 0.3) r.moving = !r.moving;
+    return { x: r.dx, y: r.dy, sp: r.moving ? Math.max(r.sp, 0.3) : 0 };
   }
   floorY(x: number, y: number) {
     const xi = Math.floor(x), yi = Math.floor(y); if (!inb(xi, yi)) return 0;

@@ -249,10 +249,11 @@ export class Actor {
     if (!a) { const c = this.A.clips[name]; if (!c) return null; a = this.mixer.clipAction(upper ? upperClip(c) : c); this.acts.set(k, a); }
     return a;
   }
-  setBase(name: string, timeScale = 1, fade = 0.22) {
+  setBase(name: string, timeScale = 1, fade = 0.3) {
     const a = this.act(name); if (!a) return;
-    a.timeScale = timeScale;
+    a.timeScale += (timeScale - a.timeScale) * 0.15;
     if (this.base === name) return;
+    a.timeScale = timeScale;
     const prev = this.base ? this.act(this.base) : null;
     a.reset(); a.setLoop(THREE.LoopRepeat, Infinity); a.clampWhenFinished = false; a.enabled = true; a.setEffectiveWeight(1); a.play();
     if (prev) prev.crossFadeTo(a, fade, false);
@@ -283,7 +284,7 @@ export class Actor {
     if (zombie) {
       if (s.crawl || zombie === 'crawler') this.setBase('z_crawl', Math.max(0.4, s.speed / 0.5));
       else if (s.down) this.setBase('z_crawl', 0.3);
-      else if (s.speed < 0.08) this.setBase('z_idle');
+      else if (s.speed < 0.1) this.setBase('z_idle');
       else if (s.speed > 2.2) this.setBase('z_run', Math.min(1.6, s.speed / 3.2));
       else this.setBase('z_walk', Math.max(0.5, s.speed / 0.55));
       if (s.attack && (!this.once || !this.once.isRunning())) this.playOnce('z_bite', true, 2.2);
@@ -292,7 +293,7 @@ export class Actor {
       if (s.sleeping) this.setBase('sit', 0.6);
       else if (s.busy && s.speed < 0.1) this.setBase(s.busy, 1);
       else if (s.speed < 0.1) this.setBase('idle' + f);
-      else if (s.speed > 4.2 || (s.run && s.speed > 3)) this.setBase('run' + f, Math.min(1.5, s.speed / 5.5));
+      else if (s.speed > 3.6 || (s.run && s.speed > 2.9 && this.base === 'run' + f)) this.setBase('run' + f, Math.min(1.5, s.speed / 5));
       else this.setBase('walk' + f, Math.max(0.45, s.speed / (s.sneak ? 1.6 : 1.9)));
       if ((s.swing ?? 0) > this.lastSwing + 0.01 && !s.gun) this.playOnce('punch', s.speed > 0.1, 1.6);
       this.lastSwing = s.swing ?? 0;

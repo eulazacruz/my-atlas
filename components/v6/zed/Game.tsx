@@ -23,7 +23,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
   const R = useMemo(() => new Renderer(world), [world]);
   const v3 = useRef<View3D | null>(null);
   const [load3, setLoad3] = useState<number | 'fail' | 'ok'>(0);
-  const [quality, setQuality] = useState(() => { try { return Number(localStorage.getItem('zed:q') ?? '2'); } catch { return 2; } });
+  const [quality, setQuality] = useState(() => { const touchDev = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0); try { return Number(localStorage.getItem('zed:q') ?? (touchDev ? '1' : '2')); } catch { return touchDev ? 1 : 2; } });
   useEffect(() => {
     if (quality < 0) { setLoad3('fail'); return; }
     let alive = true; let view: View3D | null = null;
@@ -38,6 +38,17 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
     })();
     return () => { alive = false; v3.current = null; view?.dispose(); };
   }, [world, R, quality]);
+  /* paisagem e tela cheia enquanto joga */
+  useEffect(() => {
+    let native = false;
+    (async () => { try { const { isNative, AtlasNative } = await import('@/lib/native'); if (isNative()) { native = true; await AtlasNative.setOrientation({ mode: 'landscape', immersive: true }); } } catch { /* sem nativo */ } })();
+    return () => { (async () => { try { const { isNative, AtlasNative } = await import('@/lib/native'); if (isNative()) await AtlasNative.setOrientation({ mode: 'portrait', immersive: false }); else { try { screen.orientation?.unlock?.(); } catch { /* */ } if (document.fullscreenElement) await document.exitFullscreen(); } } catch { /* */ } })(); void native; };
+  }, []);
+  const triedLandscape = useRef(false);
+  const wantLandscape = () => {
+    if (triedLandscape.current) return; triedLandscape.current = true;
+    (async () => { try { const { isNative } = await import('@/lib/native'); if (isNative()) return; if (!touch.current) return; await document.documentElement.requestFullscreen?.(); await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'); } catch { /* navegador não deixa */ } })();
+  };
   const toWorld = (dx: number, dy: number) => (v3.current ? v3.current.screenToWorldDir(dx, dy) : { x: dx, y: dy });
   const audio = useMemo(() => new ZAudio(), []);
   const [hud, setHud] = useState<Hud | null>(null);
@@ -114,6 +125,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
       if (v && c3) {
         const W = c3.clientWidth, H = c3.clientHeight;
         if (v.renderer.domElement.width !== Math.round(W * v.renderer.getPixelRatio())) v.resize(W, H);
+        v.shiftPx = panel && panel !== 'menu' && W > H ? Math.min(W * (loot ? 0.37 : 0.27), loot ? 360 : 235) : 0;
         v.frame(dt);
       } else if (c && load3 === 'fail') {
         const dpr = Math.min(2, window.devicePixelRatio || 1); const W = c.clientWidth, H = c.clientHeight;
@@ -141,7 +153,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); };
-  }, [world, net, R, audio, actionsFor, onSave, onDead, load3]);
+  }, [world, net, R, audio, actionsFor, onSave, onDead, load3, panel, loot]);
   useEffect(() => () => audio.stop(), [audio]);
 
   /* ── teclado e mouse ── */
@@ -178,10 +190,14 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
   const jEnd = () => { joy.current = null; world.input.mx = 0; world.input.my = 0; setStick(null); };
 
   const p = world.P;
+  const hand = p && p.hand >= 0 ? p.inv[p.hand] : null;
+  const quick = p ? p.inv.map((it, k) => [it, k] as const).filter(([it]) => { const d = ITEMS[it.d]; return d && (d.cat === 'melee' || d.cat === 'gun' || d.cat === 'light' || it.d === 'molotov' || it.d === 'pedra'); }).slice(0, 5) : [];
+  const closePanel = () => { setPanel(null); setLoot(null); };
+  const TABS = [['inv', '🎒', 'Itens'], ['craft', '🔨', 'Criar'], ['health', '❤️', 'Saúde'], ['map', '🗺️', 'Mapa']] as const;
   const ui = (
-    <div className="fixed inset-0 z-[200] select-none overflow-hidden bg-black text-white" style={{ touchAction: 'none' }}>
+    <div className="fixed inset-0 z-[200] select-none overflow-hidden bg-black text-white" style={{ touchAction: 'none' }} onPointerDownCapture={wantLandscape}>
       <canvas ref={cv} className={cn('absolute inset-0 h-full w-full', load3 !== 'fail' && 'hidden')} style={{ filter: 'saturate(0.72) contrast(1.06)' }} onPointerMove={onMouse} onPointerDown={(e) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); } }} />
-      <canvas ref={cv3} className={cn('absolute inset-0 h-full w-full', load3 === 'fail' && 'hidden')} style={{ filter: 'saturate(0.8) contrast(1.05)' }} onPointerMove={onMouse} onWheel={(e) => v3.current?.zoom(e.deltaY > 0 ? 1.1 : 0.9)} onPointerDown={(e) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); } }} />
+      <canvas ref={cv3} className={cn('absolute inset-0 h-full w-full', load3 === 'fail' && 'hidden')} style={{ filter: 'saturate(0.82) contrast(1.05)' }} onPointerMove={onMouse} onWheel={(e) => v3.current?.zoom(e.deltaY > 0 ? 1.1 : 0.9)} onPointerDown={(e) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); } }} />
       {typeof load3 === 'number' && (
         <div className="absolute inset-0 z-20 grid place-items-center bg-[#0b0c0a]">
           <div className="w-64 text-center">
@@ -193,106 +209,113 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
         </div>
       )}
       {/* toque: metade esquerda = joystick */}
-      <div className="absolute bottom-0 left-0 top-[18%] w-1/2" onPointerDown={jStart} onPointerMove={jMove} onPointerUp={jEnd} onPointerCancel={jEnd} />
-      {stick && <div className="pointer-events-none absolute" style={{ left: stick.x - 60, top: stick.y - 60 }}><div className="h-[120px] w-[120px] rounded-full border border-white/20 bg-white/5" /><div className="absolute h-14 w-14 rounded-full bg-white/25" style={{ left: 33 + stick.dx, top: 33 + stick.dy }} /></div>}
+      <div className="absolute bottom-0 left-0 top-[22%] w-[45%]" onPointerDown={jStart} onPointerMove={jMove} onPointerUp={jEnd} onPointerCancel={jEnd} />
+      {stick && <div className="pointer-events-none absolute" style={{ left: stick.x - 56, top: stick.y - 56 }}><div className="h-28 w-28 rounded-full border border-white/20 bg-white/[0.04]" /><div className="absolute h-12 w-12 rounded-full bg-white/30 shadow-lg" style={{ left: 32 + stick.dx * 0.9, top: 32 + stick.dy * 0.9 }} /></div>}
 
       {hud && (
         <>
-          {/* topo: hora, dia, lugar */}
-          <div className="pointer-events-none absolute left-3 top-[max(12px,env(safe-area-inset-top))] text-shadow">
-            <p className="text-[12px] font-bold uppercase tracking-[0.2em] text-white/60">Dia {dayOf(hud.time)} · {clock(hud.time)} {lightLevel(hud.time) < 0.5 ? '🌙' : '☀️'}</p>
-            <p className="text-[15px] font-bold">{hud.zone}</p>
-            {hud.peer && <p className="mt-1 text-[12px] text-white/70"><span style={{ display: 'inline-block', transform: `rotate(${hud.peer.ang}rad)` }}>➤</span> {hud.peer.name} · {hud.peer.dead ? 'morto' : `${Math.round(hud.peer.dist)}m · ${Math.round(hud.peer.hp)}%`}</p>}
-          </div>
-          {/* status */}
-          <div className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] flex flex-col items-end gap-1.5">
-            <div className="flex gap-1.5">
-              {load3 === 'ok' && <><button onClick={() => v3.current?.zoom(0.85)} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[19px] font-bold ring-1 ring-white/10">＋</button><button onClick={() => v3.current?.zoom(1.18)} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[19px] font-bold ring-1 ring-white/10">－</button></>}
-              <button onClick={() => setPanel('map')} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[17px] ring-1 ring-white/10">🗺️</button>
-              <button onClick={() => setPanel('menu')} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[17px] ring-1 ring-white/10">⏸</button>
-            </div>
-            <Bar v={hud.hp} c="#dc2626" label="❤" />
-            <Bar v={hud.stam} c="#e5e7eb" label="⚡" />
-            <div className="flex max-w-[200px] flex-wrap justify-end gap-1">
-              {hud.food < 35 && <Mood t={hud.food < 12 ? 'Faminto' : 'Com fome'} e="🍖" bad={hud.food < 12} />}
-              {hud.water < 35 && <Mood t={hud.water < 12 ? 'Desidratado' : 'Com sede'} e="💧" bad={hud.water < 12} />}
+          {/* topo esquerdo: hora e lugar */}
+          <div className="pointer-events-none absolute left-[max(10px,env(safe-area-inset-left))] top-[max(8px,env(safe-area-inset-top))] text-shadow">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/60">Dia {dayOf(hud.time)} · {clock(hud.time)} {lightLevel(hud.time) < 0.5 ? '🌙' : '☀️'}</p>
+            <p className="text-[14px] font-bold leading-tight">{hud.zone}</p>
+            {hud.peer && <p className="mt-0.5 text-[11.5px] text-white/70"><span style={{ display: 'inline-block', transform: `rotate(${hud.peer.ang}rad)` }}>➤</span> {hud.peer.name} · {hud.peer.dead ? 'morto' : `${Math.round(hud.peer.dist)}m · ${Math.round(hud.peer.hp)}%`}</p>}
+            <div className="mt-1 flex max-w-[260px] flex-wrap gap-1">
+              {hud.food < 35 && <Mood t={hud.food < 12 ? 'Faminto' : 'Fome'} e="🍖" bad={hud.food < 12} />}
+              {hud.water < 35 && <Mood t={hud.water < 12 ? 'Desidratado' : 'Sede'} e="💧" bad={hud.water < 12} />}
               {hud.energy < 30 && <Mood t={hud.energy < 10 ? 'Exausto' : 'Cansado'} e="😩" bad={hud.energy < 10} />}
               {hud.bleeding && <Mood t="Sangrando" e="🩸" bad />}
               {hud.wounds > 0 && !hud.bleeding && <Mood t="Ferido" e="🩹" />}
               {hud.zinf > 12 && <Mood t="Febre" e="🤒" bad />}
               {hud.sick > 30 && <Mood t="Enjoado" e="🤢" />}
-              {hud.load > 1 && <Mood t="Sobrecarregado" e="🎒" bad={hud.load > 1.4} />}
-              {hud.sneak && <Mood t="Agachado" e="🥷" />}
-              {hud.near >= 5 && <Mood t="Em pânico" e="😱" bad />}
+              {hud.load > 1 && <Mood t="Pesado" e="🎒" bad={hud.load > 1.4} />}
+              {hud.near >= 5 && <Mood t="Pânico" e="😱" bad />}
             </div>
           </div>
-          {/* mensagens */}
-          <div className="pointer-events-none absolute left-1/2 top-[18%] w-[88%] max-w-md -translate-x-1/2 space-y-1 text-center">
-            {hud.msgs.map((m, i) => <p key={i} className="text-shadow text-[14px] font-semibold" style={{ color: m.color ?? '#e5e7eb' }}>{m.text}</p>)}
+          {/* topo direito: vida, fôlego e botões */}
+          <div className="absolute right-[max(10px,env(safe-area-inset-right))] top-[max(8px,env(safe-area-inset-top))] flex items-start gap-2">
+            <div className="mt-1 flex flex-col items-end gap-1"><Bar v={hud.hp} c="#dc2626" label="❤" /><Bar v={hud.stam} c="#e5e7eb" label="⚡" /></div>
+            {load3 === 'ok' && <div className="flex flex-col gap-1"><Mini onClick={() => v3.current?.zoom(0.85)}>＋</Mini><Mini onClick={() => v3.current?.zoom(1.18)}>－</Mini></div>}
+            <div className="flex flex-col gap-1"><Mini onClick={() => setPanel(panel === 'map' ? null : 'map')}>🗺️</Mini><Mini onClick={() => setPanel(panel === 'menu' ? null : 'menu')}>⏸</Mini></div>
           </div>
-          {hud.action && <div className="pointer-events-none absolute left-1/2 top-[58%] w-56 -translate-x-1/2 text-center"><p className="text-shadow text-[13px] font-semibold">{hud.action.name}</p><div className="mt-1 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full bg-amber-400" style={{ width: `${Math.min(100, hud.action.p * 100)}%` }} /></div></div>}
+          {/* mensagens */}
+          <div className="pointer-events-none absolute left-1/2 top-[max(10px,env(safe-area-inset-top))] w-[46%] max-w-md -translate-x-1/2 space-y-0.5 text-center">
+            {hud.msgs.map((m, i) => <p key={i} className="text-shadow text-[13px] font-semibold" style={{ color: m.color ?? '#e5e7eb' }}>{m.text}</p>)}
+          </div>
+          {hud.action && <div className="pointer-events-none absolute left-1/2 top-[56%] w-52 -translate-x-1/2 text-center"><p className="text-shadow text-[12.5px] font-semibold">{hud.action.name}</p><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="h-full bg-amber-400" style={{ width: `${Math.min(100, hud.action.p * 100)}%` }} /></div></div>}
           {hud.sleeping && <div className="absolute inset-0 grid place-items-center bg-black/70"><div className="text-center"><p className="text-[26px] font-bold">Dormindo… 💤</p><p className="mt-1 text-white/60">Energia {Math.round(hud.energy)}%</p><button onClick={() => { const q = world.P; if (q) q.sleeping = false; }} className="mt-4 rounded-full bg-white/15 px-6 py-2.5 font-semibold">Acordar</button></div></div>}
           {hud.dead && <div className="absolute inset-0 grid place-items-center bg-[#2a0000]/80"><div className="text-center"><p className="text-[40px] font-black tracking-tight text-red-500">VOCÊ MORREU</p><p className="mt-2 text-white/70">Sobreviveu {hud.days} {hud.days === 1 ? 'dia' : 'dias'} · {hud.kills} zumbis abatidos</p><p className="mt-1 text-[13px] text-white/40">…e agora vaga pela cidade como um deles.</p></div></div>}
 
-          {/* inferior esquerdo: arma */}
-          <div className="pointer-events-none absolute bottom-[max(14px,env(safe-area-inset-bottom))] left-3">
-            {hud.hand ? <p className="text-shadow text-[13px] font-semibold">{hud.hand}{hud.ammo ? <span className="text-white/60"> · {hud.ammo}</span> : null}</p> : <p className="text-shadow text-[12px] text-white/50">Mãos livres</p>}
-            {touch.current && !stick && <p className="text-[11px] text-white/35">Arraste aqui para andar</p>}
-          </div>
-
-          {/* inferior direito: botões */}
-          <div className="absolute bottom-[max(14px,env(safe-area-inset-bottom))] right-3 flex flex-col items-end gap-2">
-            <div className="flex max-w-[230px] flex-col items-end gap-1.5">
-              {hud.acts.map((a) => <button key={a.key} onClick={() => doAct(a.key)} className="rounded-full bg-black/60 px-3.5 py-2 text-[13px] font-semibold ring-1 ring-amber-400/40 active:bg-amber-500 active:text-black">{a.label}</button>)}
+          {/* barra rápida de itens (centro, embaixo) */}
+          {p && (
+            <div className="absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-1/2 flex -translate-x-1/2 items-end gap-1.5 portrait:bottom-[112px]">
+              {quick.map(([it, k]) => { const d = ITEMS[it.d]; const on = p.hand === k || (d.cat === 'light' && p.flash); return (
+                <button key={k} onClick={() => { audio.init(); if (d.cat === 'light') toggleFlash(); else world.use(k); refresh(); }} className={cn('relative grid h-12 w-12 place-items-center rounded-2xl text-[22px] ring-1 backdrop-blur-[2px] active:scale-95', on ? 'bg-amber-500/90 ring-amber-200' : 'bg-black/55 ring-white/15')}>
+                  {d.icon}
+                  {d.cat === 'gun' && <span className="absolute -bottom-1 rounded-full bg-black/80 px-1 text-[9.5px] font-bold leading-4 text-white">{it.ammo ?? 0}</span>}
+                  {d.dur && it.dur !== undefined && <span className="absolute bottom-1 left-1.5 right-1.5 h-[3px] overflow-hidden rounded-full bg-black/60"><span className="block h-full bg-emerald-400" style={{ width: `${Math.max(0, (it.dur / d.dur) * 100)}%` }} /></span>}
+                </button>); })}
+              <button onClick={() => { setLoot(null); setPanel(panel === 'inv' ? null : 'inv'); }} className={cn('grid h-12 w-12 place-items-center rounded-2xl text-[22px] ring-1 active:scale-95', panel === 'inv' ? 'bg-amber-500/90 ring-amber-200' : 'bg-black/55 ring-white/15')}>🎒</button>
             </div>
-            <div className="flex items-end gap-2">
-              <div className="flex flex-col gap-2">
-                {hud.hasLight && <Btn on={hud.flash} onClick={toggleFlash}>🔦</Btn>}
+          )}
+          {!hud.hand && touch.current && !stick && <p className="pointer-events-none absolute bottom-[max(14px,env(safe-area-inset-bottom))] left-[max(14px,env(safe-area-inset-left))] text-[11px] text-white/35">Arraste aqui para andar</p>}
+
+          {/* direita, embaixo: ações e combate */}
+          <div className="absolute bottom-[max(10px,env(safe-area-inset-bottom))] right-[max(10px,env(safe-area-inset-right))] flex items-end gap-2">
+            <div className="flex max-w-[210px] flex-col items-end gap-1.5">
+              {hud.acts.map((a) => <button key={a.key} onClick={() => doAct(a.key)} className="rounded-full bg-black/65 px-3.5 py-2 text-[12.5px] font-semibold ring-1 ring-amber-400/45 active:bg-amber-500 active:text-black">{a.label}</button>)}
+              <div className="flex gap-1.5">
                 {hud.ammo?.includes('/') && <Btn onClick={() => world.reload()}>🔄</Btn>}
                 <Btn on={hud.sneak} onClick={() => { const q = world.P; if (q) { q.sneak = !q.sneak; runToggle.current = false; } refresh(); }}>🥷</Btn>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Btn onClick={() => { setLoot(null); setPanel('inv'); }}>🎒</Btn>
                 <Btn on={runToggle.current} onClick={() => { runToggle.current = !runToggle.current; const q = world.P; if (q) q.sneak = false; refresh(); }}>🏃</Btn>
               </div>
-              <button onPointerDown={(e) => { e.preventDefault(); audio.init(); attackHeld.current = true; }} onPointerUp={() => (attackHeld.current = false)} onPointerLeave={() => (attackHeld.current = false)} onPointerCancel={() => (attackHeld.current = false)} className="grid h-[84px] w-[84px] place-items-center rounded-full bg-red-700/80 text-[30px] ring-2 ring-red-300/30 active:scale-95">⚔️</button>
+            </div>
+            <div className="flex flex-col items-center gap-1">
+              {hud.hand && <p className="text-shadow max-w-[96px] truncate text-center text-[10.5px] font-semibold text-white/80">{hud.hand.split(' ').slice(1).join(' ')}{hud.ammo ? ` · ${hud.ammo}` : ''}</p>}
+              <button onPointerDown={(e) => { e.preventDefault(); audio.init(); attackHeld.current = true; }} onPointerUp={() => (attackHeld.current = false)} onPointerLeave={() => (attackHeld.current = false)} onPointerCancel={() => (attackHeld.current = false)} className="grid h-[76px] w-[76px] place-items-center rounded-full bg-red-700/80 text-[28px] ring-2 ring-red-300/30 active:scale-95">{hand && ITEMS[hand.d]?.cat === 'gun' ? '🎯' : '⚔️'}</button>
             </div>
           </div>
         </>
       )}
 
+      {/* janelas por cima do jogo (o jogo continua visível e rodando) */}
       <AnimatePresence>
         {panel && p && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-10 bg-black/75 backdrop-blur-[2px]" onClick={() => { setPanel(null); setLoot(null); }}>
-            <motion.div initial={{ y: 30 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()} className="absolute inset-x-0 bottom-0 top-[max(16px,env(safe-area-inset-top))] mx-auto flex max-w-3xl flex-col rounded-t-[26px] bg-[#121311] ring-1 ring-white/10 sm:inset-y-6 sm:rounded-[26px]">
-              <div className="flex gap-1 overflow-x-auto border-b border-white/10 px-3 py-2.5 no-scrollbar">
-                {([['inv', '🎒 Itens'], ['craft', '🔨 Criar'], ['health', '❤️ Saúde'], ['map', '🗺️ Mapa'], ['menu', '⏸ Menu']] as const).map(([k, l]) => <button key={k} onClick={() => setPanel(k)} className={cn('shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold', panel === k ? 'bg-amber-500 text-black' : 'bg-white/10')}>{l}</button>)}
-                <button onClick={() => { setPanel(null); setLoot(null); }} className="ml-auto shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-[13px]">✕</button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          <>
+            <div className="absolute inset-0 z-10" onPointerDown={closePanel} />
+            <motion.div key="pop" initial={{ opacity: 0, scale: 0.96, x: 12 }} animate={{ opacity: 1, scale: 1, x: 0 }} exit={{ opacity: 0, scale: 0.96, x: 12 }} transition={{ duration: 0.16 }}
+              className={cn('absolute z-20 flex flex-col overflow-hidden rounded-[22px] bg-[#111210]/90 shadow-2xl ring-1 ring-white/10 backdrop-blur-md',
+                panel === 'menu' ? 'left-1/2 top-1/2 w-[min(380px,92vw)] max-h-[88%] -translate-x-1/2 -translate-y-1/2'
+                  : cn('landscape:bottom-[max(8px,env(safe-area-inset-bottom))] landscape:right-[max(8px,env(safe-area-inset-right))] landscape:top-[max(8px,env(safe-area-inset-top))]', loot ? 'landscape:w-[min(720px,74vw)]' : 'landscape:w-[min(470px,54vw)]', 'portrait:inset-x-2 portrait:bottom-[max(8px,env(safe-area-inset-bottom))] portrait:h-[62%]'))}
+              onPointerDown={(e) => e.stopPropagation()}>
+              {panel !== 'menu' && (
+                <div className="flex items-center gap-1 border-b border-white/10 px-2 py-1.5">
+                  {TABS.map(([k, e, l]) => <button key={k} onClick={() => { setPanel(k); if (k !== 'inv') setLoot(null); }} className={cn('flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold', panel === k ? 'bg-amber-500 text-black' : 'text-white/70 hover:bg-white/10')}><span>{e}</span><span className="hidden sm:inline">{l}</span></button>)}
+                  <button onClick={closePanel} className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-white/10 text-[14px]">✕</button>
+                </div>
+              )}
+              <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
                 {panel === 'inv' && <Inventory world={world} p={p} loot={loot} setLoot={setLoot} refresh={refresh} tick={tick} />}
-                {panel === 'craft' && <Craft world={world} p={p} refresh={refresh} close={() => setPanel(null)} />}
-                {panel === 'health' && <Health world={world} p={p} refresh={refresh} close={() => setPanel(null)} />}
+                {panel === 'craft' && <Craft world={world} p={p} refresh={refresh} close={closePanel} />}
+                {panel === 'health' && <Health world={world} p={p} refresh={refresh} close={closePanel} />}
                 {panel === 'map' && <MapView world={world} R={R} />}
                 {panel === 'menu' && (
-                  <div className="space-y-2">
-                    <p className="text-[22px] font-bold">Pausa</p>
-                    {net && <p className="text-[13px] text-white/60">{net.peer ? `Jogando com ${net.peer.name} · você é ${net.role === 'host' ? 'o anfitrião' : 'convidado'}` : 'Esperando seu par entrar… (o jogo continua rodando)'}</p>}
-                    <p className="text-[13px] text-white/60">{world.role === 'solo' ? 'Solo: o jogo fica parado enquanto você não está jogando.' : 'Co-op: o mundo só anda quando alguém está jogando.'}</p>
-                    <button onClick={() => { audio.on = !audio.on; refresh(); }} className="w-full rounded-2xl bg-white/10 py-3 text-[15px] font-semibold">Som: {audio.on ? 'ligado' : 'desligado'}</button>
+                  <div className="space-y-2 p-1">
+                    <div className="flex items-center"><p className="text-[20px] font-bold">Pausa</p><button onClick={closePanel} className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-white/10 text-[14px]">✕</button></div>
+                    {net && <p className="text-[12.5px] text-white/60">{net.peer ? `Jogando com ${net.peer.name} · você é ${net.role === 'host' ? 'o anfitrião' : 'convidado'}` : 'Esperando seu par entrar… (o jogo continua rodando)'}</p>}
+                    <button onClick={() => { audio.on = !audio.on; refresh(); }} className="w-full rounded-2xl bg-white/10 py-2.5 text-[14px] font-semibold">Som: {audio.on ? 'ligado' : 'desligado'}</button>
                     <div className="rounded-2xl bg-white/[0.06] p-2"><p className="px-1 pb-1.5 text-[12px] font-semibold text-white/55">Gráficos</p><div className="grid grid-cols-4 gap-1.5">{([[-1, '2D'], [0, 'Leve'], [1, 'Médio'], [2, 'Alto']] as const).map(([q, l]) => <button key={q} onClick={() => { try { localStorage.setItem('zed:q', String(q)); } catch { /* */ } setLoad3(0); setQuality(q); }} className={cn('rounded-xl py-2 text-[13px] font-semibold', quality === q ? 'bg-amber-500 text-black' : 'bg-white/10')}>{l}</button>)}</div><p className="px-1 pt-1.5 text-[11px] text-white/40">Se o celular esquentar ou travar, use Leve.</p></div>
-                    <button onClick={() => { onSave(true); onExit(); }} className="w-full rounded-2xl bg-amber-500 py-3 text-[15px] font-bold text-black">Salvar e sair</button>
-                    <div className="mt-4 rounded-2xl bg-white/[0.05] p-3 text-[12.5px] leading-relaxed text-white/60">
-                      <p className="font-bold text-white/80">Como jogar</p>
-                      <p>No celular: arraste à esquerda para andar; ⚔️ ataca (segure para continuar); 🏃 corre; 🥷 agacha (mais silencioso); os botões dourados mostram o que dá para fazer perto de você.</p>
-                      <p className="mt-1">No teclado: WASD anda, Shift corre, mouse mira, clique/Espaço ataca, E interage, R recarrega, F lanterna, C agacha, I itens, M mapa.</p>
-                      <p className="mt-1">Barulho atrai zumbis (tiros muito!). Barrique portas e janelas com martelo, tábuas e pregos. Mordida é fatal; arranhões e cortes podem infectar. Sem energia e água depois de alguns dias.</p>
-                    </div>
+                    <button onClick={() => { onSave(true); onExit(); }} className="w-full rounded-2xl bg-amber-500 py-2.5 text-[15px] font-bold text-black">Salvar e sair</button>
+                    <details className="rounded-2xl bg-white/[0.05] p-3 text-[12px] leading-relaxed text-white/60">
+                      <summary className="font-bold text-white/80">Como jogar</summary>
+                      <p className="mt-1">Arraste à esquerda para andar; ⚔️ ataca (segure para continuar); 🏃 corre; 🥷 agacha; a barra de baixo troca de arma ou liga a lanterna; os botões dourados mostram o que dá para fazer perto de você.</p>
+                      <p className="mt-1">Teclado: WASD anda, Shift corre, mouse mira, clique/Espaço ataca, E interage, R recarrega, F lanterna, C agacha, I itens, M mapa, roda do mouse dá zoom.</p>
+                      <p className="mt-1">Barulho atrai zumbis (tiros muito!). Barrique portas e janelas com martelo, tábuas e pregos. Mordida é fatal; arranhões e cortes podem infectar.</p>
+                    </details>
                   </div>
                 )}
               </div>
             </motion.div>
-          </motion.div>
+          </>
         )}
       </AnimatePresence>
     </div>
@@ -301,10 +324,11 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
 }
 
 const Bar = ({ v, c, label }: { v: number; c: string; label: string }) => (
-  <div className="flex items-center gap-1.5"><span className="text-[11px]">{label}</span><div className="h-2 w-28 overflow-hidden rounded-full bg-black/50 ring-1 ring-white/10"><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: c }} /></div></div>
+  <div className="flex items-center gap-1.5"><span className="text-[10px]">{label}</span><div className="h-1.5 w-24 overflow-hidden rounded-full bg-black/50 ring-1 ring-white/10"><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: c }} /></div></div>
 );
 const Mood = ({ t, e, bad }: { t: string; e: string; bad?: boolean }) => <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1', bad ? 'bg-red-900/70 ring-red-400/40' : 'bg-black/55 ring-white/15')}>{e} {t}</span>;
-const Btn = ({ children, onClick, on }: { children: React.ReactNode; onClick: () => void; on?: boolean }) => <button onClick={onClick} className={cn('grid h-12 w-12 place-items-center rounded-full text-[20px] ring-1 active:scale-95', on ? 'bg-amber-500 ring-amber-200/50' : 'bg-black/55 ring-white/15')}>{children}</button>;
+const Btn = ({ children, onClick, on }: { children: React.ReactNode; onClick: () => void; on?: boolean }) => <button onClick={onClick} className={cn('grid h-11 w-11 place-items-center rounded-full text-[18px] ring-1 active:scale-95', on ? 'bg-amber-500 ring-amber-200/50' : 'bg-black/55 ring-white/15')}>{children}</button>;
+const Mini = ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button onClick={onClick} className="grid h-9 w-9 place-items-center rounded-full bg-black/50 text-[16px] font-bold ring-1 ring-white/10 active:scale-95">{children}</button>;
 
 /* ═════ Inventário e saque ═════ */
 function itemLabel(it: Item, world: World) {
@@ -344,41 +368,49 @@ function Inventory({ world, p, loot, setLoot, refresh, tick }: { world: World; p
     list.push(['Largar no chão', () => world.drop(p, k)]);
     return list;
   };
+  const tile = (it: Item, k: number, on: () => void, selected: boolean, mine: boolean) => {
+    const d = ITEMS[it.d];
+    const tag = mine ? (p.hand === k ? 'mão' : p.bag === k ? 'costas' : p.wear.includes(k) ? 'vestido' : null) : null;
+    return (
+      <button key={k} onClick={on} className={cn('relative flex aspect-square flex-col items-center justify-center rounded-xl p-1 ring-1 active:scale-95', selected ? 'bg-amber-500/25 ring-amber-400' : tag ? 'bg-white/[0.09] ring-white/20' : 'bg-white/[0.05] ring-white/[0.06]')}>
+        <span className="text-[24px] leading-none">{d?.icon ?? '❔'}</span>
+        <span className="mt-1 line-clamp-2 text-center text-[9.5px] leading-[1.1] text-white/75">{d?.name ?? it.d}</span>
+        {d?.stack && it.q > 1 && <span className="absolute right-1 top-0.5 text-[10px] font-bold text-amber-200">×{it.q}</span>}
+        {d?.cat === 'gun' && <span className="absolute right-1 top-0.5 text-[10px] font-bold text-white/70">{it.ammo ?? 0}/{d.mag}</span>}
+        {tag && <span className="absolute left-1 top-0.5 rounded bg-amber-500/80 px-1 text-[8.5px] font-bold uppercase text-black">{tag}</span>}
+        {d?.dur && it.dur !== undefined && <span className="absolute bottom-1 left-2 right-2 h-[3px] overflow-hidden rounded-full bg-black/50"><span className="block h-full bg-emerald-400" style={{ width: `${Math.max(0, (it.dur / d.dur) * 100)}%` }} /></span>}
+      </button>
+    );
+  };
+  const selIt = sel !== null ? p.inv[sel] : null;
   return (
-    <div className={cn('grid gap-3', contItems ? 'sm:grid-cols-2' : '')}>
-      <div>
-        <div className="mb-2 flex items-baseline justify-between"><p className="text-[16px] font-bold">{p.name}</p><p className={cn('text-[12px]', w > cap ? 'text-red-400' : 'text-white/50')}>{w.toFixed(1)} / {cap.toFixed(0)} kg</p></div>
-        {p.inv.length === 0 && <p className="text-[13px] text-white/40">Nada com você.</p>}
-        {p.inv.map((it, k) => (
-          <div key={k}>
-            <button onClick={() => setSel(sel === k ? null : k)} className={cn('flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left', sel === k ? 'bg-white/10' : 'hover:bg-white/5')}>
-              <span className="text-[18px]">{ITEMS[it.d]?.icon}</span>
-              <span className="min-w-0 flex-1 truncate text-[14px]">{itemLabel(it, world)}</span>
-              {p.hand === k && <span className="rounded-full bg-amber-500/20 px-2 text-[10.5px] text-amber-300">na mão</span>}
-              {p.bag === k && <span className="rounded-full bg-sky-500/20 px-2 text-[10.5px] text-sky-300">nas costas</span>}
-              {p.wear.includes(k) && <span className="rounded-full bg-emerald-500/20 px-2 text-[10.5px] text-emerald-300">vestido</span>}
-            </button>
-            {sel === k && (
-              <div className="mb-1 ml-8 flex flex-wrap gap-1.5 pb-1">
-                {ITEMS[it.d]?.desc && <p className="w-full text-[12px] text-white/50">{ITEMS[it.d].desc}</p>}
-                {act(k).map(([l, f]) => <button key={l} onClick={() => { f(); setSel(null); refresh(); }} className="rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold">{l}</button>)}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
+    <div className={cn('grid gap-2.5', contItems ? 'landscape:grid-cols-2' : '')}>
       {contItems && (
-        <div className="rounded-2xl bg-white/[0.04] p-2">
-          <div className="mb-2 flex items-center justify-between px-1"><p className="text-[16px] font-bold">{contName}</p>{contItems.length > 0 && <button onClick={takeAll} className="rounded-full bg-amber-500 px-3 py-1 text-[12.5px] font-bold text-black">Pegar tudo</button>}</div>
-          {contItems.length === 0 && <p className="px-1 text-[13px] text-white/40">Vazio.</p>}
-          {contItems.map((it, k) => (
-            <button key={k} onClick={() => take(k)} className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-white/5">
-              <span className="text-[18px]">{ITEMS[it.d]?.icon}</span><span className="min-w-0 flex-1 truncate text-[14px]">{itemLabel(it, world)}</span><span className="text-[11.5px] text-amber-300">pegar</span>
-            </button>
-          ))}
-          <button onClick={() => setLoot(null)} className="mt-2 w-full text-[12px] text-white/40">Fechar</button>
+        <div className="rounded-2xl bg-amber-500/[0.06] p-2 ring-1 ring-amber-400/20">
+          <div className="mb-2 flex items-center justify-between px-1"><p className="text-[14px] font-bold">📦 {contName}</p>{contItems.length > 0 && <button onClick={takeAll} className="rounded-full bg-amber-500 px-3 py-1 text-[12px] font-bold text-black">Pegar tudo</button>}</div>
+          {contItems.length === 0 ? <p className="px-1 py-3 text-center text-[12.5px] text-white/40">Vazio.</p>
+            : <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5">{contItems.map((it, k) => tile(it, k, () => take(k), false, false))}</div>}
+          <p className="mt-1.5 px-1 text-[10.5px] text-white/40">Toque num item para pegar.</p>
         </div>
       )}
+      <div>
+        <div className="mb-1.5 flex items-center gap-2 px-1">
+          <p className="text-[14px] font-bold">{p.name}</p>
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10"><div className={cn('h-full rounded-full', w > cap ? 'bg-red-500' : 'bg-emerald-500')} style={{ width: `${Math.min(100, (w / cap) * 100)}%` }} /></div>
+          <p className={cn('text-[11px]', w > cap ? 'text-red-400' : 'text-white/50')}>{w.toFixed(1)}/{cap.toFixed(0)} kg</p>
+        </div>
+        {p.inv.length === 0 ? <p className="px-1 py-3 text-center text-[12.5px] text-white/40">Nada com você.</p>
+          : <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5">{p.inv.map((it, k) => tile(it, k, () => setSel(sel === k ? null : k), sel === k, true))}</div>}
+        {selIt && sel !== null && (
+          <div className="sticky bottom-0 mt-2 rounded-2xl bg-[#1b1c19] p-2.5 ring-1 ring-white/10">
+            <p className="text-[13.5px] font-bold">{ITEMS[selIt.d]?.icon} {itemLabel(selIt, world)}</p>
+            {ITEMS[selIt.d]?.desc && <p className="text-[11.5px] text-white/50">{ITEMS[selIt.d].desc}</p>}
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {act(sel).map(([l, f]) => <button key={l} onClick={() => { f(); setSel(null); refresh(); }} className={cn('rounded-full px-3 py-1.5 text-[12px] font-semibold', l === 'Largar no chão' ? 'bg-red-900/50 text-red-200' : 'bg-white/10')}>{l}</button>)}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -257,10 +257,11 @@ function Pulpit({ title, d, onClose }: { title: string; d: { base: string; intro
 }
 
 /* ───── Ferramentas: temas, personagens, linha do tempo, quiz ───── */
-export function ToolsPane({ openRef }: { openRef: (s: string) => void }) {
+export function ToolsPane({ openRef, onLibrary }: { openRef: (s: string) => void; onLibrary: () => void }) {
   const [tab, setTab] = useState<'temas' | 'pessoas' | 'tempo' | 'quiz'>('temas');
   return (
     <div className="flex h-full flex-col">
+      <button onClick={onLibrary} className="mx-3 mt-2 flex items-center gap-3 rounded-2xl bg-emerald-500/12 p-3 text-left"><span className="text-[24px]">📚</span><span className="min-w-0 flex-1"><span className="block text-[14.5px] font-bold">Biblioteca</span><span className="block text-[12px] opacity-70">Baixar comentários e dicionários para usar offline · importar módulos MySword, MyBible e e-Sword</span></span></button>
       <Tabs v={tab} set={setTab} opts={[['temas', 'Temas'], ['pessoas', 'Personagens'], ['tempo', 'Linha do tempo'], ['quiz', 'Quiz']]} />
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-10">
         {tab === 'temas' && THEMES.map((t) => <Box key={t.id}><p className="text-[15.5px] font-bold">{t.emoji} {t.titulo}</p><p className="text-[13px] opacity-70">{t.intro}</p><div>{t.refs.map((s) => <RefBtn key={s} s={s} openRef={openRef} />)}</div></Box>)}

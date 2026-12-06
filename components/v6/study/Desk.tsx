@@ -10,12 +10,18 @@ import { BOOKS, bookOf, loadBook, MARK_COLORS, parseRef, refLabel } from '@/lib/
 import { haptic } from '@/lib/native';
 import { cn, uid } from '@/lib/utils';
 import { InkPane } from './Ink';
+import { CommentaryPane, DictPane, InterlinearPane, LibraryManager, RefsPane } from './library';
 import { NotesPane, SermonPane, StudyPane, ToolsPane } from './panes';
+import { listMods, loadBibleMod, bus, type ModMeta } from '@/lib/study/library';
 
 export type Ref = { book: number; chapter: number; verse?: number };
-export type PaneId = 'biblia' | 'estudo' | 'caderno' | 'notas' | 'pregacao' | 'ferramentas';
+export type PaneId = 'biblia' | 'comentario' | 'interlinear' | 'referencias' | 'dicionario' | 'estudo' | 'caderno' | 'notas' | 'pregacao' | 'ferramentas';
 export const PANES: { id: PaneId; label: string; emoji: string }[] = [
   { id: 'biblia', label: 'Bíblia', emoji: '📖' },
+  { id: 'comentario', label: 'Comentários', emoji: '💬' },
+  { id: 'interlinear', label: 'Interlinear', emoji: 'α' },
+  { id: 'referencias', label: 'Referências', emoji: '🔗' },
+  { id: 'dicionario', label: 'Dicionário', emoji: '📚' },
   { id: 'estudo', label: 'Estudo', emoji: '🔎' },
   { id: 'caderno', label: 'Caderno', emoji: '✍️' },
   { id: 'notas', label: 'Anotações', emoji: '🗒️' },
@@ -37,6 +43,8 @@ export function StudyDesk({ onClose, start }: { onClose: () => void; start?: Ref
   const [wide, setWide] = useState(true);
   const box = useRef<HTMLDivElement>(null);
   const [addVerse, setAddVerse] = useState<{ ref: string; text: string } | null>(null);
+  const [focus, setFocus] = useState<number | undefined>(undefined);
+  const [lib, setLib] = useState(false);
   useEffect(() => { if (start) setL((l) => ({ ...l, ref: start })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch { /* noop */ } }, [L]);
   useEffect(() => {
@@ -46,7 +54,7 @@ export function StudyDesk({ onClose, start }: { onClose: () => void; start?: Ref
     return () => { window.removeEventListener('resize', on); delete document.body.dataset.reading; };
   }, []);
   const set = (o: Partial<Layout>) => setL((l) => ({ ...l, ...o }));
-  const setRef = (r: Ref) => set({ ref: r });
+  const setRef = (r: Ref) => { set({ ref: r }); setFocus(r.verse); };
   const openRef = (s: string) => {
     const r = refFrom(s); if (!r) return;
     setRef(r);
@@ -68,12 +76,16 @@ export function StudyDesk({ onClose, start }: { onClose: () => void; start?: Ref
 
   const pane = (id: PaneId, slot: 0 | 1) => {
     const body: ReactNode =
-      id === 'biblia' ? <BiblePane r={L.ref} setRef={setRef} size={L.size} setSize={(n) => set({ size: n })} onToSermon={(ref, text) => setAddVerse({ ref, text })} />
+      id === 'biblia' ? <BiblePane r={L.ref} setRef={setRef} size={L.size} setSize={(n) => set({ size: n })} onToSermon={(ref, text) => setAddVerse({ ref, text })} onFocus={setFocus} />
+      : id === 'comentario' ? <CommentaryPane r={L.ref} focus={focus} openRef={openRef} />
+      : id === 'interlinear' ? <InterlinearPane r={L.ref} focus={focus} />
+      : id === 'referencias' ? <RefsPane r={L.ref} focus={focus} openRef={openRef} />
+      : id === 'dicionario' ? <DictPane openRef={openRef} />
       : id === 'estudo' ? <StudyPane r={L.link ? L.ref : undefined} openRef={openRef} />
       : id === 'caderno' ? <InkPane title={refLabel(L.ref.book, L.ref.chapter)} />
       : id === 'notas' ? <NotesPane r={L.ref} openRef={openRef} />
       : id === 'pregacao' ? <SermonPane r={L.ref} openRef={openRef} incoming={addVerse} clearIncoming={() => setAddVerse(null)} />
-      : <ToolsPane openRef={openRef} />;
+      : <ToolsPane openRef={openRef} onLibrary={() => setLib(true)} />;
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] bg-[var(--card,rgba(127,127,127,0.06))] ring-1 ring-black/5 dark:ring-white/10">
         <div className="flex items-center gap-1 overflow-x-auto border-b px-2 py-1.5 hairline no-scrollbar">
@@ -94,6 +106,7 @@ export function StudyDesk({ onClose, start }: { onClose: () => void; start?: Ref
       <div className="flex items-center gap-2 px-3 py-2">
         <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]" aria-label="Fechar"><X size={18} /></button>
         <div className="min-w-0 flex-1"><p className="truncate text-[16px] font-bold">Mesa de estudo</p><p className="truncate text-[12px] muted">{refLabel(L.ref.book, L.ref.chapter, L.ref.verse)}</p></div>
+        <button onClick={() => setLib(true)} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] text-[17px] dark:bg-white/[0.07]" aria-label="Biblioteca" title="Biblioteca: baixar e importar">📚</button>
         <button onClick={() => set({ link: !L.link })} className={cn('grid h-10 w-10 place-items-center rounded-full', L.link ? 'bg-emerald-500/15 text-emerald-600' : 'bg-black/[0.05] dark:bg-white/[0.07]')} aria-label="Acompanhar leitura" title="Estudo acompanha a leitura">{L.link ? <Link2 size={17} /> : <Link2Off size={17} />}</button>
         {L.split && <button onClick={() => set({ panes: [L.panes[1], L.panes[0]] })} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]" aria-label="Trocar lados"><ArrowLeftRight size={17} /></button>}
         <button onClick={() => set({ split: !L.split })} className="flex h-10 items-center gap-1.5 rounded-full bg-black px-3 text-[13px] font-bold text-white dark:bg-white dark:text-black" aria-label="Dividir tela">{L.split ? <Square size={15} /> : <Columns2 size={15} />}{L.split ? '1 painel' : 'Dividir'}</button>
@@ -109,13 +122,19 @@ export function StudyDesk({ onClose, start }: { onClose: () => void; start?: Ref
           </>
         )}
       </div>
+      {lib && <LibraryManager onClose={() => setLib(false)} />}
     </motion.div>
   );
   return createPortal(ui, document.body);
 }
 
 /* ───── Painel da Bíblia ───── */
-function BiblePane({ r, setRef, size, setSize, onToSermon }: { r: Ref; setRef: (r: Ref) => void; size: number; setSize: (n: number) => void; onToSermon: (ref: string, text: string) => void }) {
+const VER_KEY = 'my-atlas:study-version';
+function BiblePane({ r, setRef, size, setSize, onToSermon, onFocus }: { r: Ref; setRef: (r: Ref) => void; size: number; setSize: (n: number) => void; onToSermon: (ref: string, text: string) => void; onFocus: (v: number | undefined) => void }) {
+  const [vers, setVers] = useState<ModMeta[]>([]);
+  const [ver, setVer] = useState<string>(() => { try { return localStorage.getItem(VER_KEY) || 'blivre'; } catch { return 'blivre'; } });
+  useEffect(() => { const on = () => listMods().then((m) => setVers(m.filter((x) => x.kind === 'bible'))); on(); bus?.addEventListener('change', on); return () => bus?.removeEventListener('change', on); }, []);
+  useEffect(() => { try { localStorage.setItem(VER_KEY, ver); } catch { /* noop */ } }, [ver]);
   const { rows, me, save, remove } = useAtlas();
   const [verses, setVerses] = useState<string[] | null>(null);
   const [sel, setSel] = useState<number[]>([]);
@@ -124,13 +143,14 @@ function BiblePane({ r, setRef, size, setSize, onToSermon }: { r: Ref; setRef: (
   const book = bookOf(r.book);
   useEffect(() => {
     let on = true; setVerses(null); setSel([]);
-    loadBook(r.book).then((b) => {
+    (ver === 'blivre' ? loadBook(r.book) : loadBibleMod(ver, r.book).then((b) => (b.length ? b : loadBook(r.book)))).then((b) => {
       if (!on) return;
       setVerses(b[r.chapter - 1] ?? []);
       window.setTimeout(() => { if (r.verse) document.getElementById(`sv-${r.verse}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); else scroller.current?.scrollTo({ top: 0 }); }, 60);
     }).catch(() => setVerses([]));
     return () => { on = false; };
-  }, [r.book, r.chapter, r.verse]);
+  }, [r.book, r.chapter, r.verse, ver]);
+  useEffect(() => { onFocus(sel.length ? sel[sel.length - 1] : undefined); }, [sel]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return null;
   const marks = rows('bible_marks').filter((m) => m.book === r.book && m.chapter === r.chapter);
   const mine = (v: number) => marks.find((m) => m.verse === v && m.createdBy === me.id);
@@ -152,6 +172,7 @@ function BiblePane({ r, setRef, size, setSize, onToSermon }: { r: Ref; setRef: (
         <button onClick={() => go(-1)} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]" aria-label="Anterior"><ChevronLeft size={16} /></button>
         <button onClick={() => setPick(!pick)} className="min-w-0 flex-1 truncate rounded-full px-2 py-1 text-[15px] font-bold">{book.name} {r.chapter}</button>
         <button onClick={() => go(1)} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]" aria-label="Próximo"><ChevronRight size={16} /></button>
+        {vers.length > 0 && <select value={ver} onChange={(e) => setVer(e.target.value)} className="max-w-[88px] rounded-full bg-black/[0.05] px-2 py-1 text-[12px] font-semibold dark:bg-white/[0.07]" aria-label="Versão"><option value="blivre">BLIVRE</option>{vers.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>}
         <button onClick={() => setSize(Math.max(14, size - 2))} className="grid h-8 w-8 place-items-center rounded-full" aria-label="Diminuir letra"><Minus size={14} /></button>
         <button onClick={() => setSize(Math.min(34, size + 2))} className="grid h-8 w-8 place-items-center rounded-full" aria-label="Aumentar letra"><Plus size={14} /></button>
       </div>

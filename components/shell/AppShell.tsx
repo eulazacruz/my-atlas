@@ -26,6 +26,7 @@ import { BoxBreathing } from './BoxBreathing';
 import { TabBar } from './TabBar';
 import { AlarmHost } from '@/components/v6/Alarm';
 import { DutyHost, DutySync, TaskProofHost } from '@/components/v6/Duty';
+import { DayPlanHost } from '@/components/v6/DayPlan';
 import { KeepImportHost } from '@/components/v6/KeepImport';
 import { MiniPlayer } from '@/components/v6/Music';
 import { Setup } from '@/components/fx/Setup';
@@ -159,6 +160,7 @@ export function AppShell() {
       <AlarmHost />
       <DutySync />
       <DutyHost />
+      <DayPlanHost />
       <TaskProofHost />
       <KeepImportHost />
       <MiniPlayer />

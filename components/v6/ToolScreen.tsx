@@ -15,6 +15,7 @@ const MAP: Record<string, React.ComponentType> = {
   musica: d(() => import('./Music').then((m) => m.MusicTool)),
   iptv: d(() => import('./Iptv').then((m) => m.IptvTool)),
   crescer: d(() => import('./grow/Grow').then((m) => m.GrowTool)),
+  detox: d(() => import('./Detox').then((m) => m.DetoxTool)),
   camera: d(() => import('./CameraPro').then((m) => m.CameraTool)),
   livros: d(() => import('./Books').then((m) => m.BooksTool)),
   reclamacoes: d(() => import('./Complaints').then((m) => m.ComplaintsTool)),

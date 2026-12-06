@@ -61,6 +61,11 @@ interface AtlasNativePlugin {
   listen(opts: { lang: string; prompt?: string }): Promise<{ results: string[] }>;
   driveToken(opts: { interactive: boolean }): Promise<{ token: string }>;
   speechAvailable(): Promise<{ available: boolean; mic: boolean }>;
+  detoxStatus(): Promise<{ usage: boolean; overlay: boolean; enabled: boolean }>;
+  detoxOpenSettings(o: { which: 'usage' | 'overlay' }): Promise<void>;
+  detoxApps(): Promise<{ apps: { pkg: string; label: string; icon?: string }[] }>;
+  detoxSet(o: { config: string }): Promise<void>;
+  detoxUnlock(o: { pkg: string; minutes: number }): Promise<void>;
   listenStart(o: { lang?: string }): Promise<void>;
   listenStop(): Promise<{ text: string }>;
   addListener(event: 'speech', cb: (e: { text: string; final: boolean }) => void): Promise<{ remove: () => void }>;

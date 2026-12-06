@@ -1,4 +1,5 @@
 'use client';
+import { DayPlanCard } from '@/components/v6/DayPlan';
 import { homeAllowed, useModules } from '@/lib/modules';
 import { InstantsStrip } from '@/components/v6/Instants';
 import { ComplaintBanner } from '@/components/v6/Complaints';
@@ -110,7 +111,7 @@ export function HomeScreen() {
 
   const mods = useModules();
   const blocks: Record<HomeSectionId, JSX.Element | null> = {
-    social: <Section><ProofBanner /><ComplaintBanner /><InstantsStrip /></Section>,
+    social: <Section><div className="mb-3"><DayPlanCard /></div><ProofBanner /><ComplaintBanner /><InstantsStrip /></Section>,
     lang: <Section><LangHomeCard /></Section>,
     books: <Section><ReadingHomeCard /></Section>,
     status: (

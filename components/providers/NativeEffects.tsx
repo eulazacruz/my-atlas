@@ -54,6 +54,7 @@ export function NativeEffects() {
       if (a === 'mood') U.navigate('couple');
       if (a === 'col' && b) U.navigate('col', b);
       if (a === 'tool' && b) U.navigate('tool', b);
+      if (a === 'detox') { try { sessionStorage.setItem('detox-unlock', b ?? ''); } catch { /* noop */ } U.navigate('tool', 'detox'); window.dispatchEvent(new Event('atlas:detox-unlock')); }
     };
     const q = new URLSearchParams(window.location.search).get('action');
     if (q) {

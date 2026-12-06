@@ -53,7 +53,7 @@ export function MoreScreen() {
   return (
     <div>
       <PageHeader title="Mais" subtitle={couple?.name ?? 'Nós dois'} actions={<IconButton label="Ajustes" onClick={() => navigate('settings')}><Settings size={18} /></IconButton>} />
-      <Section><ToolRow id="crescer" sub="Comunicação, psicologia, coach e combinados" /></Section>
+      <Section><ToolRow id="crescer" sub="Comunicação, psicologia, coach e combinados" /><div className="h-2" /><ToolRow id="detox" sub="Bloqueie apps nos horários que você escolher" /></Section>
       <Section><ToolRow id="idiomas" sub="Inglês e espanhol · lição do dia" /><div className="h-2" /><ToolRow id="livros" sub="Sua estante · ouvir, modo frase e leitura dinâmica" /><div className="h-2" /><ToolRow id="musica" sub="Spotify, YouTube e qualquer app de música" /><div className="h-2" /><ToolRow id="iptv" sub="Sua lista de canais M3U" /><div className="h-2" /><ToolRow id="camera" sub="ISO, obturador, foco manual e LUTs" /></Section>
       {mods.couple && !mods.hasPartner && (
         <Section><button onClick={() => navigate('settings')} className="glass flex w-full items-center gap-3 p-4 text-left"><span className="text-[28px]">💌</span><span className="flex-1"><span className="block text-[15px] font-semibold">Convide seu amor</span><span className="text-[12.5px] muted">Libera instantes, timeline, jogos e a Jornada a Dois</span></span></button></Section>

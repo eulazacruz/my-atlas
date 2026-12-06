@@ -69,6 +69,7 @@ export function DutySync() {
 
 /* ───── portão: decide o que precisa ser cumprido agora ───── */
 type Gate = { kind: 'mood'; id: string; ring: boolean; soft?: boolean } | { kind: 'task'; id: string; taskId: string; ring: boolean };
+const dayPlanHasMood = () => { try { const c = JSON.parse(localStorage.getItem('my-atlas:dayplan') || '{}'); return c.on !== false && c.auto !== false && (!c.items || c.items.includes('humor')); } catch { return true; } };
 export function DutyHost() {
   const { me, rows, couple } = useAtlas();
   const resetHour = couple?.dayResetHour ?? DEFAULT_RESET_HOUR;
@@ -87,7 +88,7 @@ export function DutyHost() {
       if (slot && !localStorage.getItem(key) && !logs.some((l) => l.profileId === me.id && new Date(l.createdAt) >= slot)) return setGate({ kind: 'mood', id: `mood-${slot.toTimeString().slice(0, 5).replace(':', '')}`, ring: false });
     }
     // virada do dia: pede o humor de novo (pode deixar para depois)
-    if (me.moodStale && localStorage.getItem('my-atlas:daily-mood') !== '0') {
+    if (me.moodStale && localStorage.getItem('my-atlas:daily-mood') !== '0' && !dayPlanHasMood()) {
       const k = `my-atlas:daily-mood-asked:${periodKey(resetHour)}`;
       if (!localStorage.getItem(k)) { localStorage.setItem(k, '1'); return setGate({ kind: 'mood', id: 'daily', ring: false, soft: true }); }
     }

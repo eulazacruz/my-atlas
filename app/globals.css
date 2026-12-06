@@ -248,3 +248,10 @@ body[data-reading='1'] nav { display: none; }
 .lite .glass-strong { background: rgba(255, 255, 255, 0.97); }
 .lite.dark .glass-strong { background: rgba(22, 22, 24, 0.97); }
 .lite .bar-blur { background: color-mix(in srgb, var(--bg) 96%, transparent); }
+
+/* módulos de estudo importados (HTML do MySword/MyBible) */
+.study-html p { margin-top: 0.45em; }
+.study-html b, .study-html strong { font-weight: 700; }
+.study-html i, .study-html em { font-style: italic; }
+.study-html ul, .study-html ol { padding-left: 1.2em; list-style: disc; }
+.study-html a { color: rgb(2 132 199); }

@@ -48,7 +48,7 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
   if (cd && type === 'UPDATE' && (cd.status === 'progress' || cd.status === 'resolved')) actor = cd.against;
   if (table === 'entries' && r.kind === 'task_proof' && type === 'UPDATE') actor = r.data?.approver ?? actor;
   if (table === 'entries' && r.kind === 'match' && type === 'UPDATE') actor = r.data?.lastBy ?? actor;
-  if (table === 'entries' && (r.kind === 'checkq' || r.kind === 'pact') && type === 'UPDATE') {
+  if (table === 'entries' && (r.kind === 'checkq' || r.kind === 'pact' || r.kind === 'detox_req') && type === 'UPDATE') {
     // quem respondeu/aceitou é o par de quem criou
     const { data: c } = await sb.from('profiles').select('couple_id').eq('id', r.created_by).single();
     const { data: o } = await sb.from('profiles').select('id').eq('couple_id', c?.couple_id).neq('id', r.created_by).limit(1);
@@ -130,6 +130,13 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
         else if (st === 'active' && prev !== 'active') { [title, body] = [`${name} aceitou o combinado 🤝`, String(r.title).slice(0, 140)]; to = r.created_by; }
         else return null;
       }
+    } else if (r.kind === 'detox_req' || r.kind === 'detox_off') {
+      link = 'app.myatlas://action/tool/detox';
+      if (r.kind === 'detox_off') { if (type !== 'INSERT') return null; [title, body] = [`${name} desligou uma regra do detox 🌿`, `Regra: ${String(r.title).slice(0, 80)}`]; }
+      else if (type === 'INSERT') [title, body] = [`${name} pediu para liberar ${String(r.title).slice(0, 40)} 🔓`, d.why ? `${d.minutes} min — “${String(d.why).slice(0, 100)}”` : `Por ${d.minutes} min. Toque para responder.`];
+      else if (d.status === 'approved' && old?.data?.status !== 'approved') { [title, body] = [`${name} liberou ${String(r.title).slice(0, 40)} ✅`, `Você tem ${d.minutes} min. Use bem!`]; to = r.created_by; }
+      else if (d.status === 'denied' && old?.data?.status !== 'denied') { [title, body] = [`${name} disse “agora não” 🙂`, `${String(r.title).slice(0, 40)} continua bloqueado.`]; to = r.created_by; }
+      else return null;
     } else if (r.kind === 'duty_miss') {
       [title, body] = r.title === 'humor' ? [`${name} adiou o check-in de humor 👀`, 'Manda uma mensagem pra saber como está'] : [`${name} adiou uma tarefa obrigatória 👀`, r.title];
     } else

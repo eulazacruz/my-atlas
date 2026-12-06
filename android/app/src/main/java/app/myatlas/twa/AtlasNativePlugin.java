@@ -19,6 +19,17 @@ import app.myatlas.twa.widgets.WidgetData;
 import app.myatlas.twa.widgets.InstantWidget;
 import app.myatlas.twa.alarm.AlarmReceiver;
 import app.myatlas.twa.alarm.AlarmScheduler;
+import app.myatlas.twa.detox.DetoxService;
+import app.myatlas.twa.detox.DetoxStore;
+import android.app.AppOpsManager;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import java.io.ByteArrayOutputStream;
+import java.util.List;
 import android.app.NotificationManager;
 import android.net.Uri;
 import android.speech.tts.TextToSpeech;
@@ -28,6 +39,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.Locale;
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 @CapacitorPlugin(name = "AtlasNative", requestCodes = {4711})
 public class AtlasNativePlugin extends Plugin {
@@ -508,6 +520,94 @@ public class AtlasNativePlugin extends Plugin {
     private boolean recogOn = false;
     private String recogLang = "pt-BR";
     private final StringBuilder recogText = new StringBuilder();
+
+    /* ───── Detox digital (bloqueio de apps por horário) ───── */
+    private boolean usageGranted() {
+        try {
+            AppOpsManager ops = (AppOpsManager) getContext().getSystemService(Context.APP_OPS_SERVICE);
+            int mode = Build.VERSION.SDK_INT >= 29
+                ? ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), getContext().getPackageName())
+                : ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), getContext().getPackageName());
+            return mode == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) { return false; }
+    }
+
+    @PluginMethod
+    public void detoxStatus(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("usage", usageGranted());
+        r.put("overlay", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(getContext()));
+        r.put("enabled", DetoxStore.anyEnabled(getContext()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void detoxOpenSettings(PluginCall call) {
+        String which = call.getString("which", "usage");
+        try {
+            Intent i = "overlay".equals(which)
+                ? new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getContext().getPackageName()))
+                : new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception e) {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void detoxApps(PluginCall call) {
+        new Thread(() -> {
+            try {
+                PackageManager pm = getContext().getPackageManager();
+                Intent main = new Intent(Intent.ACTION_MAIN);
+                main.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> list = pm.queryIntentActivities(main, 0);
+                JSONArray arr = new JSONArray();
+                java.util.HashSet<String> seen = new java.util.HashSet<>();
+                for (ResolveInfo ri : list) {
+                    String pkg = ri.activityInfo.packageName;
+                    if (pkg.equals(getContext().getPackageName()) || !seen.add(pkg)) continue;
+                    JSONObject o = new JSONObject();
+                    o.put("pkg", pkg);
+                    o.put("label", ri.loadLabel(pm).toString());
+                    try {
+                        Drawable d = ri.loadIcon(pm);
+                        Bitmap bm = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+                        Canvas cv = new Canvas(bm);
+                        d.setBounds(0, 0, 64, 64);
+                        d.draw(cv);
+                        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                        bm.compress(Bitmap.CompressFormat.PNG, 90, bos);
+                        o.put("icon", "data:image/png;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP));
+                    } catch (Exception ignored) {}
+                    arr.put(o);
+                }
+                JSObject r = new JSObject();
+                r.put("apps", arr);
+                call.resolve(r);
+            } catch (Exception e) { call.reject(e.getMessage()); }
+        }).start();
+    }
+
+    @PluginMethod
+    public void detoxSet(PluginCall call) {
+        String json = call.getString("config", "{\"rules\":[]}");
+        DetoxStore.setConfig(getContext(), json);
+        if (DetoxStore.anyEnabled(getContext())) DetoxService.start(getContext()); else DetoxService.stop(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void detoxUnlock(PluginCall call) {
+        String pkg = call.getString("pkg", "");
+        int minutes = call.getInt("minutes", 15);
+        DetoxStore.unlock(getContext(), pkg, System.currentTimeMillis() + minutes * 60_000L);
+        call.resolve();
+    }
 
     @PluginMethod
     public void speechAvailable(PluginCall call) {

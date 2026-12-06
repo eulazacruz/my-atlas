@@ -43,12 +43,12 @@ export function TerraMorta() {
   const begin = async (m: Mode, spec?: CharSpec) => {
     setErr(null); setMode(m);
     let entry = m === 'coop' ? coop : solo;
-    if (!entry) entry = put('zworld', { title: 'Terra Morta', private: m === 'solo', data: { mode: m, seed: Math.floor(Math.random() * 2 ** 31), started: new Date().toISOString() } })!;
+    if (!entry) entry = put('zworld', { title: 'Terra Morta', private: m === 'solo', data: { mode: m, seed: Math.floor(Math.random() * 2 ** 31), mapv: 2, started: new Date().toISOString() } })!;
     const ce = myChar(entry.id);
     if (!ce && !spec) { setScreen('create'); return; }
     setScreen('loading');
     try {
-      const world = new World(entry.data.seed, me.id, m === 'solo' ? 'solo' : 'host');
+      const world = new World(entry.data.seed, me.id, m === 'solo' ? 'solo' : 'host', entry.data.mapv ?? 1);
       let net: ZNet | null = null;
       const sb = getSupabase();
       if (m === 'coop' && sb && couple?.id) {

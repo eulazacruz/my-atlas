@@ -30,6 +30,10 @@ export const ITEMS: Record<string, ItemDef> = Object.fromEntries([
   I({ id: 'revolver', name: 'Revólver .38', cat: 'gun', w: 1.1, icon: '🔫', dmg: 70, range: 14, cd: 0.55, noise: 42, ammo: 'b38', mag: 6, spread: 0.05 }),
   I({ id: 'espingarda', name: 'Espingarda 12', cat: 'gun', w: 3.5, icon: '🔫', dmg: 34, range: 8, cd: 0.95, noise: 60, ammo: 'b12', mag: 6, spread: 0.32, pellets: 6, twoHand: true }),
   I({ id: 'rifle', name: 'Rifle de caça', cat: 'gun', w: 4, icon: '🔫', dmg: 140, range: 24, cd: 1.3, noise: 65, ammo: 'b308', mag: 5, spread: 0.015, twoHand: true }),
+  I({ id: 'fuzil', name: 'Fuzil de assalto', cat: 'gun', w: 3.6, icon: '🔫', dmg: 60, range: 20, cd: 0.16, noise: 70, ammo: 'b556', mag: 30, spread: 0.07, twoHand: true }),
+  I({ id: 'submetralhadora', name: 'Submetralhadora', cat: 'gun', w: 2.4, icon: '🔫', dmg: 38, range: 12, cd: 0.11, noise: 45, ammo: 'b9mm', mag: 30, spread: 0.1, twoHand: true }),
+  I({ id: 'cano_serrado', name: 'Espingarda de cano serrado', cat: 'gun', w: 2.2, icon: '🔫', dmg: 30, range: 5.5, cd: 0.8, noise: 62, ammo: 'b12', mag: 2, spread: 0.45, pellets: 7, twoHand: true }),
+  I({ id: 'b556', name: 'Munição 5.56', cat: 'ammo', w: 0.012, icon: '🟠', stack: 60 }),
   I({ id: 'b9mm', name: 'Munição 9mm', cat: 'ammo', w: 0.01, icon: '🟡', stack: 60 }),
   I({ id: 'b38', name: 'Munição .38', cat: 'ammo', w: 0.012, icon: '🟡', stack: 60 }),
   I({ id: 'b12', name: 'Cartucho calibre 12', cat: 'ammo', w: 0.03, icon: '🔴', stack: 30 }),
@@ -105,8 +109,8 @@ export const LOOT: Record<string, { rolls: [number, number]; empty: number; item
   mercado: { rolls: [2, 6], empty: 0.15, items: [['feijao', 6, 1, 3], ['atum', 5, 1, 3], ['sardinha', 4, 1, 3], ['biscoito', 5, 1, 3], ['arroz', 4], ['agua', 6, 1, 3], ['refri', 5, 1, 3], ['suco', 4, 1, 2], ['barra', 4, 1, 4], ['mel', 1], ['cafe', 2], ['abridor', 1], ['pilha', 2, 1, 4], ['fosforo', 2]] },
   farmacia: { rolls: [2, 5], empty: 0.15, items: [['bandagem', 6, 2, 6], ['alcool', 4], ['analgesico', 5, 2, 6], ['antibiotico', 3, 1, 3], ['kit', 1.5], ['tala', 2], ['agua', 1]] },
   hospital: { rolls: [1, 4], empty: 0.25, items: [['bandagem', 6, 2, 8], ['alcool', 4], ['antibiotico', 3, 1, 4], ['kit', 2], ['tala', 3], ['analgesico', 4, 2, 6]] },
-  policia: { rolls: [1, 4], empty: 0.3, items: [['pistola', 2], ['b9mm', 5, 10, 30], ['espingarda', 1], ['b12', 3, 6, 18], ['colete', 1.5], ['capacete', 1], ['lanterna', 2], ['pilha', 2, 2, 4], ['mochilamilitar', 0.6], ['revolver', 1], ['b38', 2, 6, 18]] },
-  armas: { rolls: [1, 4], empty: 0.2, items: [['pistola', 2], ['revolver', 2], ['espingarda', 1.5], ['rifle', 1], ['b9mm', 4, 15, 45], ['b38', 3, 12, 30], ['b12', 3, 8, 24], ['b308', 2, 5, 15], ['facao', 1.5], ['katana', 0.3], ['mochilagrande', 1]] },
+  policia: { rolls: [1, 4], empty: 0.3, items: [['pistola', 2], ['b9mm', 5, 10, 30], ['espingarda', 1], ['b12', 3, 6, 18], ['colete', 1.5], ['capacete', 1], ['lanterna', 2], ['pilha', 2, 2, 4], ['mochilamilitar', 0.6], ['revolver', 1], ['b38', 2, 6, 18], ['submetralhadora', 0.5], ['fuzil', 0.25], ['b556', 1, 10, 30]] },
+  armas: { rolls: [1, 4], empty: 0.2, items: [['pistola', 2], ['revolver', 2], ['espingarda', 1.5], ['rifle', 1], ['b9mm', 4, 15, 45], ['b38', 3, 12, 30], ['b12', 3, 8, 24], ['b308', 2, 5, 15], ['facao', 1.5], ['katana', 0.3], ['mochilagrande', 1], ['cano_serrado', 0.8], ['submetralhadora', 0.4], ['fuzil', 0.3], ['b556', 1.5, 10, 30]] },
   ferragens: { rolls: [2, 5], empty: 0.15, items: [['tabua', 5, 2, 6], ['pregos', 6, 20, 60], ['martelo', 4], ['serrote', 3], ['machado', 1.5], ['pecabra', 2.5], ['pa', 2], ['fita', 3], ['lanterna', 2], ['pilha', 3, 2, 6], ['gasolina', 1], ['cano', 2]] },
   caixa: { rolls: [1, 4], empty: 0.3, items: [['tabua', 4, 1, 4], ['pregos', 4, 10, 40], ['cano', 2], ['pecabra', 1.5], ['trapo', 3, 2, 6], ['gasolina', 1], ['garrafavazia', 3, 1, 3], ['fita', 1], ['martelo', 1], ['machado', 0.6]] },
   porta_malas: { rolls: [1, 3], empty: 0.4, items: [['gasolina', 2], ['pecabra', 2], ['agua', 2], ['mochila', 1.5], ['mochilagrande', 0.7], ['kit', 0.7], ['lanterna', 1], ['taco', 1], ['pilha', 1, 1, 3]] },
@@ -174,5 +178,8 @@ export const SKINS = ['#f1c9a5', '#e0ac85', '#c68b5e', '#a26a43', '#7a4b2d', '#4
 export const HAIRS = ['#1b1512', '#3b2619', '#6b4423', '#a7743d', '#d8b56a', '#8a8a8a', '#e9e2d3', '#7b1f1a'];
 export const CLOTHES = ['#3c4a5c', '#5b3a2e', '#3e5240', '#6b6b6b', '#2b2b2f', '#7a2e2e', '#8a7a55', '#2f4f6f', '#a0a0a0', '#5a4a6a'];
 export const HAIR_STYLES = ['curto', 'raspado', 'longo', 'rabo', 'cacheado', 'boné', 'careca'] as const;
-export interface Look { body: 'm' | 'f'; skin: number; hair: number; hairStyle: typeof HAIR_STYLES[number]; beard: boolean; shirt: string; pants: string }
+export const TOPS = [['camiseta', 'Camiseta'], ['manga', 'Manga longa'], ['regata', 'Regata'], ['jaqueta', 'Jaqueta']] as const;
+export const BOTTOMS = [['calca', 'Calça'], ['bermuda', 'Bermuda']] as const;
+export const SHOES = ['#1c1814', '#3b2a1c', '#5a4632', '#2a2f36', '#d6d2c8'];
+export interface Look { body: 'm' | 'f'; skin: number; hair: number; hairStyle: typeof HAIR_STYLES[number]; beard: boolean; shirt: string; pants: string; top?: typeof TOPS[number][0]; bottom?: typeof BOTTOMS[number][0]; shoes?: string }
 export const DEFAULT_LOOK: Look = { body: 'm', skin: 2, hair: 0, hairStyle: 'curto', beard: true, shirt: '#3c4a5c', pants: '#2b2b2f' };

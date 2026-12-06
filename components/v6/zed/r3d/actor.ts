@@ -1,0 +1,355 @@
+/* Terra Morta 3D — personagem animado (sobrevivente ou zumbi) sobre os corpos-base.
+   Roupas, pele e estado de zumbi são pintados no shader a partir de regiões do corpo (pelos ossos). */
+import * as THREE from 'three';
+import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { CLOTHES, HAIRS, SKINS, type Look, type ZType } from '@/lib/zed/data';
+import type { ZAssets } from './assets';
+
+export type Look3 = Look;
+
+/* ── regiões do corpo pelo osso dominante ── */
+const regionOf = (bone: string) => {
+  if (/^(spine|clavicle)/.test(bone)) return 1;
+  if (/^upperarm/.test(bone)) return 2;
+  if (/^lowerarm/.test(bone)) return 3;
+  if (/^(pelvis|thigh)/.test(bone)) return 4;
+  if (/^calf/.test(bone)) return 5;
+  if (/^(foot|ball)/.test(bone)) return 6;
+  return 0;
+};
+function ensureRegions(mesh: THREE.SkinnedMesh) {
+  const g = mesh.geometry; if (g.getAttribute('region')) return;
+  const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'); const n = si.count; const out = new Float32Array(n);
+  const names = mesh.skeleton.bones.map((b) => b.name);
+  const acc = new Float32Array(7);
+  for (let i = 0; i < n; i++) { acc.fill(0); for (let k = 0; k < 4; k++) acc[regionOf(names[si.getComponent(i, k)] ?? '')] += sw.getComponent(i, k); let best = 0; for (let r = 1; r < 7; r++) if (acc[r] > acc[best]) best = r; out[i] = best; }
+  g.setAttribute('region', new THREE.BufferAttribute(out, 1));
+}
+
+const GLSL_COMMON = /* glsl */ `
+uniform vec3 uSkin; uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uShoes; uniform float uSleeve; uniform float uLegs; uniform float uZ; uniform float uSeed; uniform float uBlood; uniform float uHit;
+varying float vReg; varying vec3 vOP;
+float zCloth(float r){ float k=floor(r+0.5);
+  if(k==1.0||k==4.0||k==6.0) return 1.0;
+  if(k==2.0) return step(0.5,uSleeve);
+  if(k==3.0) return step(1.5,uSleeve);
+  if(k==5.0) return step(1.5,uLegs);
+  return 0.0; }
+float zh(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+float zn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(mix(zh(i),zh(i+vec3(1,0,0)),f.x),mix(zh(i+vec3(0,1,0)),zh(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(zh(i+vec3(0,0,1)),zh(i+vec3(1,0,1)),f.x),mix(zh(i+vec3(0,1,1)),zh(i+vec3(1,1,1)),f.x),f.y),f.z); }
+`;
+
+function bodyMaterial(base: THREE.MeshStandardMaterial) {
+  const m = base.clone();
+  m.roughness = 0.7; m.metalness = 0;
+  const u = {
+    uSkin: { value: new THREE.Color(1, 1, 1) }, uShirt: { value: new THREE.Color() }, uPants: { value: new THREE.Color() }, uShoes: { value: new THREE.Color(0.05, 0.04, 0.035) },
+    uSleeve: { value: 1 }, uLegs: { value: 2 }, uZ: { value: 0 }, uSeed: { value: 0 }, uBlood: { value: 0 }, uHit: { value: 0 },
+  };
+  m.userData.u = u;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float region;\n${GLSL_COMMON}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvReg = region; vOP = position;\ntransformed += objectNormal * zCloth(region) * 0.011;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${GLSL_COMMON}\nfloat gCl = 0.0;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    float cl = zCloth(vReg); float k = floor(vReg+0.5);
+    vec3 cc = k > 5.5 ? uShoes : (k > 3.5 ? uPants : uShirt);
+    float fab = 0.86 + 0.14*zn(vOP*220.0);
+    float fold = 0.8 + 0.2*zn(vOP*vec3(10.,26.,10.));
+    vec3 skin = diffuseColor.rgb * uSkin;
+    if (uZ > 0.5) {
+      float l = dot(skin, vec3(0.3,0.59,0.11));
+      skin = mix(skin, vec3(l*0.9, l*0.97, l*0.78), 0.88) * (0.42 + 0.22*zn(vOP*18.0 + uSeed));
+      float torn = smoothstep(0.6, 0.68, zn(vOP*vec3(8.,5.,8.) + uSeed*3.1));
+      cl *= 1.0 - torn;
+      cc *= 0.55 + 0.25*zn(vOP*4.0 + uSeed);
+      cc = mix(cc, vec3(0.16,0.12,0.08), 0.4*zn(vOP*6.0+uSeed*2.0));
+    }
+    vec3 col = mix(skin, cc*fab*fold, cl);
+    float b = zn(vOP*vec3(16.,10.,16.) + uSeed*1.7) * 0.6 + zn(vOP*5.0 + uSeed) * 0.4;
+    col = mix(col, vec3(0.09,0.008,0.01), smoothstep(0.6,0.72,b) * uBlood);
+    col = mix(col, vec3(1.0,0.85,0.8), uHit*0.6);
+    diffuseColor.rgb = col; gCl = cl;
+  }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, gCl);')
+      .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - 0.8*gCl);');
+  };
+  m.customProgramCacheKey = () => 'zbody';
+  return m;
+}
+
+const lin = (hex: string) => new THREE.Color(hex);
+const SKIN_REF = new THREE.Color('#c48a64');
+const skinMul = (hex: string) => { const t = lin(hex), r = SKIN_REF; return new THREE.Color(Math.min(1.8, t.r / r.r), Math.min(1.8, t.g / r.g), Math.min(2.2, t.b / r.b)); };
+
+const HAIR_OF: Record<string, (b: 'm' | 'f') => string | null> = {
+  curto: (b) => (b === 'm' ? 'Hair_SimpleParted' : 'Hair_BuzzedFemale'), raspado: (b) => (b === 'm' ? 'Hair_Buzzed' : 'Hair_BuzzedFemale'), longo: () => 'Hair_Long', rabo: () => 'Hair_Buns',
+  cacheado: (b) => (b === 'm' ? 'Hair_Buzzed' : 'Hair_Long'), 'boné': (b) => (b === 'm' ? 'Hair_Buzzed' : 'Hair_BuzzedFemale'), careca: () => null,
+};
+
+/* ── direções da mira (no espaço do personagem: frente = +Z, esquerda = +X) ── */
+const AIM: Record<'pistol' | 'rifle', [string, string, THREE.Vector3][]> = {
+  pistol: [['upperarm_r', 'lowerarm_r', new THREE.Vector3(0.12, -0.3, 0.95)], ['lowerarm_r', 'hand_r', new THREE.Vector3(0.12, 0.04, 1)], ['upperarm_l', 'lowerarm_l', new THREE.Vector3(0.3, -0.38, 0.87)], ['lowerarm_l', 'hand_l', new THREE.Vector3(-0.45, 0.06, 0.9)]],
+  rifle: [['upperarm_r', 'lowerarm_r', new THREE.Vector3(-0.5, -0.8, 0.15)], ['lowerarm_r', 'hand_r', new THREE.Vector3(0.45, 0.35, 0.82)], ['upperarm_l', 'lowerarm_l', new THREE.Vector3(0.22, -0.4, 0.89)], ['lowerarm_l', 'hand_l', new THREE.Vector3(-0.28, 0.12, 0.95)]],
+};
+const UPPER = /^(spine_02|spine_03|clavicle|upperarm|lowerarm|hand|neck|Head|thumb|index|middle|ring|pinky)/;
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
+
+const masked = new Map<string, THREE.AnimationClip>();
+const upperClip = (c: THREE.AnimationClip) => { let u = masked.get(c.name); if (!u) { u = new THREE.AnimationClip(c.name + '_u', c.duration, c.tracks.filter((t) => UPPER.test(t.name.split('.')[0]))); masked.set(c.name, u); } return u; };
+
+/* ── armas na mão ── */
+function meleeMesh(id: string, A: ZAssets): THREE.Object3D {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.8 }), steel = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.35, metalness: 0.8 }), dark = new THREE.MeshStandardMaterial({ color: 0x1d1d1f, roughness: 0.6 }), red = new THREE.MeshStandardMaterial({ color: 0x8a2222, roughness: 0.5, metalness: 0.5 });
+  const cyl = (r0: number, r1: number, h: number, mat: THREE.Material, y: number) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 8), mat); m.position.y = y; g.add(m); return m; };
+  const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; };
+  switch (id) {
+    case 'taco': cyl(0.016, 0.034, 0.82, wood, 0.33); break;
+    case 'machado': cyl(0.016, 0.016, 0.7, wood, 0.28); box(0.12, 0.1, 0.02, steel, 0.05, 0.58); break;
+    case 'facao': cyl(0.016, 0.016, 0.12, dark, 0); box(0.045, 0.45, 0.006, steel, 0, 0.3); break;
+    case 'katana': cyl(0.016, 0.016, 0.24, dark, 0.04); box(0.032, 0.7, 0.006, steel, 0, 0.5); break;
+    case 'faca': cyl(0.014, 0.014, 0.1, dark, 0); box(0.025, 0.18, 0.004, steel, 0, 0.14); break;
+    case 'pecabra': cyl(0.012, 0.012, 0.75, red, 0.28); box(0.08, 0.02, 0.02, red, 0.03, 0.66); break;
+    case 'cano': cyl(0.018, 0.018, 0.8, steel, 0.3); break;
+    case 'martelo': cyl(0.014, 0.014, 0.32, wood, 0.1); box(0.13, 0.04, 0.04, steel, 0, 0.26); break;
+    case 'pa': cyl(0.016, 0.016, 0.9, wood, 0.35); box(0.2, 0.26, 0.012, steel, 0, 0.9); break;
+    case 'frigideira': cyl(0.012, 0.012, 0.22, dark, 0.06); { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.04, 14), dark); p.position.set(0, 0.3, 0); p.rotation.x = Math.PI / 2; g.add(p); } break;
+    case 'lanterna': cyl(0.02, 0.026, 0.2, dark, 0.05); break;
+    default: return g;
+  }
+  void A; return g;
+}
+const GUN_NODE: Record<string, string> = { pistola: 'Pistol_1', revolver: 'Revolver_1', espingarda: 'Shotgun_1', rifle: 'SniperRifle_1', fuzil: 'AssaultRifle_1', submetralhadora: 'SubmachineGun_1', cano_serrado: 'Shotgun_SawedOff' };
+export const isRifle = (id?: string | null) => !!id && ['espingarda', 'rifle', 'fuzil', 'submetralhadora', 'cano_serrado'].includes(id);
+
+export interface ActorState {
+  x: number; y: number; dir: number; speed: number; // tiles/s
+  run?: boolean; sneak?: boolean; dead?: boolean; down?: boolean; sleeping?: boolean; busy?: 'work' | 'pickup' | null;
+  weapon?: string | null; gun?: boolean; swing?: number; shot?: number; hit?: number; attack?: boolean; crawl?: boolean; burn?: boolean;
+}
+
+export class Actor {
+  root = new THREE.Group(); model: THREE.Object3D; mixer: THREE.AnimationMixer; bones: Record<string, THREE.Bone> = {};
+  body: THREE.SkinnedMesh; u: Record<string, THREE.IUniform>; acts = new Map<string, THREE.AnimationAction>();
+  base = ''; once: THREE.AnimationAction | null = null; deathPlayed = false; aimW = 0; hairObj: THREE.Object3D[] = []; weaponId: string | null = null; weaponObj: THREE.Object3D | null = null;
+  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0;
+  constructor(public A: ZAssets, public sex: 'm' | 'f') {
+    const src = sex === 'm' ? A.m : A.f;
+    this.model = skClone(src.scene);
+    this.root.add(this.model);
+    let body: THREE.SkinnedMesh | null = null;
+    this.model.traverse((n) => {
+      if ((n as THREE.Bone).isBone) this.bones[n.name] = n as THREE.Bone;
+      const sm = n as THREE.SkinnedMesh;
+      if (sm.isSkinnedMesh) {
+        sm.castShadow = true; sm.frustumCulled = false;
+        if ((sm.material as THREE.Material).name.startsWith('MI_Superhero')) { ensureRegions(sm); sm.material = bodyMaterial(sm.material as THREE.MeshStandardMaterial); body = sm; }
+        else sm.material = (sm.material as THREE.Material).clone();
+        if ((sm.material as THREE.Material).name === 'MI_Hair_1') sm.userData.brows = true;
+      }
+    });
+    this.body = body!; this.u = (this.body.material as THREE.Material).userData.u;
+    this.mixer = new THREE.AnimationMixer(this.model);
+    this.bones['hand_r'].add(this.hand);
+  }
+
+  /* ── aparência ── */
+  setLook(look: Look3, zombie?: { type: ZType; seed: number }) {
+    const key = JSON.stringify([look, zombie?.type, zombie?.seed]); if (key === this.key) return; this.key = key;
+    const u = this.u;
+    (u.uSkin.value as THREE.Color).copy(skinMul(SKINS[look.skin] ?? SKINS[2]));
+    (u.uShirt.value as THREE.Color).set(look.shirt); (u.uPants.value as THREE.Color).set(look.pants); (u.uShoes.value as THREE.Color).set(look.shoes ?? '#1c1814');
+    u.uSleeve.value = look.top === 'regata' ? 0 : look.top === 'manga' || look.top === 'jaqueta' ? 2 : 1;
+    u.uLegs.value = look.bottom === 'bermuda' ? 1 : 2;
+    u.uZ.value = zombie ? 1 : 0; u.uSeed.value = zombie ? (zombie.seed % 997) * 0.37 : 0; u.uBlood.value = zombie ? 0.9 : 0;
+    // cabelo
+    for (const h of this.hairObj) h.removeFromParent(); this.hairObj = [];
+    for (const e of this.extra) e.removeFromParent(); this.extra = [];
+    const hc = new THREE.Color(HAIRS[look.hair] ?? HAIRS[0]);
+    const zt = zombie?.type;
+    const files: string[] = [];
+    const hf = zt === 'armored' ? null : HAIR_OF[look.hairStyle]?.(this.sex) ?? null; if (hf) files.push(hf);
+    if (look.beard && this.sex === 'm') files.push('Hair_Beard');
+    for (const f of files) this.attachHair(f, zombie ? hc.clone().lerp(new THREE.Color(0.25, 0.25, 0.25), 0.4) : hc);
+    // sobrancelhas originais com a cor do cabelo
+    this.model.traverse((n) => { if (n.userData.brows) ((n as THREE.Mesh).material as THREE.MeshStandardMaterial).color.copy(hc).multiplyScalar(2.2); });
+    // olhos de zumbi
+    this.model.traverse((n) => { const m = (n as THREE.Mesh).material as THREE.MeshStandardMaterial; if (m?.name === 'MI_Eyes') m.color.set(zombie ? 0x9a9a78 : 0xffffff); });
+    const head = this.bones['Head'];
+    if (look.hairStyle === 'boné' && !zombie) {
+      const cap = new THREE.Group(); const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(look.shirt).multiplyScalar(0.7), roughness: 0.9 });
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat); dome.scale.set(1, 0.75, 1.1);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 16, 1, false, -Math.PI / 2, Math.PI), mat); brim.position.set(0, 0, 0.07); brim.scale.set(1, 1, 1.1);
+      cap.add(dome, brim); this.attachHead(cap, 0.155, 0.015); this.extra.push(cap);
+    }
+    if (zt === 'armored') {
+      const mat = new THREE.MeshStandardMaterial({ color: 0x2b333b, roughness: 0.5, metalness: 0.3 });
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 10, 0, Math.PI * 2, 0, Math.PI / 1.8), mat); helm.scale.set(1, 0.95, 1.12);
+      const visor = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 6, -1.1, 2.2, 1.0, 0.5), new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.7 }));
+      const g = new THREE.Group(); g.add(helm, visor); this.attachHead(g, 0.13, 0.01); this.extra.push(g);
+      (u.uShirt.value as THREE.Color).set('#1f2833'); (u.uPants.value as THREE.Color).set('#1a1f26'); u.uSleeve.value = 2;
+    }
+    const bl = zt === 'bloated' ? 1.18 : 1; this.model.scale.set(bl, 1, bl);
+    void head;
+  }
+  attachHead(o: THREE.Object3D, up: number, fwd: number) {
+    // o osso Head aponta +Y para cima do pescoço; usa a orientação de bind para alinhar com o mundo
+    const head = this.bones['Head']; const holder = new THREE.Group(); head.add(holder);
+    this.model.updateMatrixWorld(true); const hq = new THREE.Quaternion(); head.getWorldQuaternion(hq); const rq = new THREE.Quaternion(); this.model.getWorldQuaternion(rq);
+    holder.quaternion.copy(hq.invert().multiply(rq));
+    o.position.set(0, up, fwd); holder.add(o); this.extra.push(holder);
+  }
+  attachHair(file: string, color: THREE.Color) {
+    const g = this.A.hair[file]; if (!g) return;
+    const scene = skClone(g.scene);
+    scene.traverse((n) => {
+      const sm = n as THREE.SkinnedMesh; if (!sm.isSkinnedMesh) return;
+      const bones = sm.skeleton.bones.map((b) => this.bones[b.name] ?? b);
+      sm.bind(new THREE.Skeleton(bones, sm.skeleton.boneInverses), sm.bindMatrix);
+      const m = (sm.material as THREE.MeshStandardMaterial).clone(); m.color.copy(color).multiplyScalar(2.4); m.roughness = 0.8; m.alphaTest = 0.4; m.side = THREE.DoubleSide; sm.material = m;
+      sm.castShadow = true; sm.frustumCulled = false;
+    });
+    // as malhas de cabelo trazem um esqueleto próprio: só adicionamos as malhas
+    const meshes: THREE.SkinnedMesh[] = []; scene.traverse((n) => { if ((n as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(n as THREE.SkinnedMesh); });
+    for (const sm of meshes) { this.model.add(sm); this.hairObj.push(sm); }
+  }
+
+  /* ── arma na mão ── */
+  setWeapon(id: string | null) {
+    if (id === this.weaponId) return; this.weaponId = id;
+    if (this.weaponObj) { this.weaponObj.removeFromParent(); this.weaponObj = null; }
+    if (!id) return;
+    let o: THREE.Object3D;
+    const gn = GUN_NODE[id];
+    if (gn) {
+      const src = this.A.guns.scene.getObjectByName(gn); if (!src) return;
+      o = src.clone(); o.position.set(0, 0, 0); o.scale.setScalar(isRifle(id) ? 0.13 : 0.11);
+      o.rotation.y = -Math.PI / 2; // cano (+X do modelo) para a frente (+Z)
+      const holder = new THREE.Group(); holder.add(o); holder.userData.gun = true;
+      o = holder;
+    } else {
+      o = meleeMesh(id, this.A);
+      const holder = new THREE.Group(); holder.add(o); holder.rotation.set(-Math.PI / 2, 0, 0); holder.position.set(0, 0.08, 0.0); o = holder;
+    }
+    o.traverse((n) => { if ((n as THREE.Mesh).isMesh) (n as THREE.Mesh).castShadow = true; });
+    if (o.userData.gun) this.root.add(o); else this.hand.add(o);
+    this.weaponObj = o;
+  }
+
+  /* ── animação ── */
+  act(name: string, upper = false) {
+    const k = upper ? name + '_u' : name; let a = this.acts.get(k);
+    if (!a) { const c = this.A.clips[name]; if (!c) return null; a = this.mixer.clipAction(upper ? upperClip(c) : c); this.acts.set(k, a); }
+    return a;
+  }
+  setBase(name: string, timeScale = 1, fade = 0.22) {
+    const a = this.act(name); if (!a) return;
+    a.timeScale = timeScale;
+    if (this.base === name) return;
+    const prev = this.base ? this.act(this.base) : null;
+    a.reset(); a.setLoop(THREE.LoopRepeat, Infinity); a.clampWhenFinished = false; a.enabled = true; a.setEffectiveWeight(1); a.play();
+    if (prev) prev.crossFadeTo(a, fade, false);
+    this.base = name;
+  }
+  playOnce(name: string, upper: boolean, speed = 1) {
+    const a = this.act(name, upper); if (!a) return;
+    if (this.once && this.once !== a) this.once.fadeOut(0.1);
+    a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = false; a.timeScale = speed; a.setEffectiveWeight(upper ? 12 : 1); a.fadeIn(0.06); a.play(); this.once = a;
+  }
+  die(name: string, instant = false) {
+    if (this.deathPlayed) return; this.deathPlayed = true;
+    this.mixer.stopAllAction(); this.base = ''; this.once = null;
+    const a = this.act(name); if (!a) return;
+    a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.play();
+    if (instant) this.mixer.update(a.getClip().duration);
+  }
+  revive() { if (!this.deathPlayed) return; this.deathPlayed = false; this.mixer.stopAllAction(); this.base = ''; }
+
+  update(dt: number, s: ActorState, zombie: ZType | null) {
+    this.root.position.set(s.x, 0, s.y);
+    const want = Math.PI / 2 - s.dir;
+    let d = want - this.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.root.rotation.y += d * Math.min(1, dt * (zombie ? 8 : 14));
+    if (s.dead) { this.die(zombie ? (this.sex === 'f' ? 'death_f' : 'death_m') : this.sex === 'f' ? 'death_f' : 'death_m'); this.mixer.update(dt); this.u.uHit.value = 0; return; }
+    if (this.deathPlayed) this.revive();
+    // base
+    if (zombie) {
+      if (s.crawl || zombie === 'crawler') this.setBase('z_crawl', Math.max(0.4, s.speed / 0.5));
+      else if (s.down) this.setBase('z_crawl', 0.3);
+      else if (s.speed < 0.08) this.setBase('z_idle');
+      else if (s.speed > 2.2) this.setBase('z_run', Math.min(1.6, s.speed / 3.2));
+      else this.setBase('z_walk', Math.max(0.5, s.speed / 0.55));
+      if (s.attack && (!this.once || !this.once.isRunning())) this.playOnce('z_bite', true, 2.2);
+    } else {
+      const f = this.sex === 'f' ? '_f' : '_m';
+      if (s.sleeping) this.setBase('sit', 0.6);
+      else if (s.busy && s.speed < 0.1) this.setBase(s.busy, 1);
+      else if (s.speed < 0.1) this.setBase('idle' + f);
+      else if (s.speed > 4.2 || (s.run && s.speed > 3)) this.setBase('run' + f, Math.min(1.5, s.speed / 5.5));
+      else this.setBase('walk' + f, Math.max(0.45, s.speed / (s.sneak ? 1.6 : 1.9)));
+      if ((s.swing ?? 0) > this.lastSwing + 0.01 && !s.gun) this.playOnce('punch', s.speed > 0.1, 1.6);
+      this.lastSwing = s.swing ?? 0;
+    }
+    this.u.uHit.value = Math.max(0, (s.hit ?? 0));
+    this.mixer.update(dt);
+    // mira procedural
+    const aimTarget = s.gun && !s.sleeping && !s.busy ? 1 : 0;
+    this.aimW += (aimTarget - this.aimW) * Math.min(1, dt * 10);
+    if (this.aimW > 0.01) this.applyAim(isRifle(this.weaponId) ? 'rifle' : 'pistol', this.aimW, (s.shot ?? 0) > 0 ? 1 : 0);
+    // arma de fogo segue a mão, mas aponta para onde o personagem mira
+    const wo = this.weaponObj;
+    if (wo?.userData.gun) {
+      this.root.updateMatrixWorld(true);
+      const hp = this.bones['hand_r'].getWorldPosition(_v1); this.root.worldToLocal(hp);
+      const rifle = isRifle(this.weaponId);
+      wo.position.copy(hp).add(_v2.set(rifle ? 0.0 : 0.01, rifle ? 0.02 : 0.03, rifle ? 0.05 : 0.04));
+      const hang = _q1.setFromEuler(new THREE.Euler(rifle ? 1.0 : 1.35, 0, 0));
+      wo.quaternion.copy(hang).slerp(_q2.identity(), this.aimW);
+    }
+    // clarão do tiro
+    if ((s.shot ?? 0) > 0 && this.lastShot <= 0) this.muzzle();
+    this.lastShot = s.shot ?? 0;
+    if (this.flash) { this.flashT -= dt; this.flash.visible = this.flashT > 0; }
+  }
+  applyAim(kind: 'pistol' | 'rifle', w: number, recoil: number) {
+    this.root.updateMatrixWorld(true);
+    const rq = this.root.getWorldQuaternion(_q3);
+    for (const [bn, cn, dir] of AIM[kind]) {
+      const b = this.bones[bn], c = this.bones[cn]; if (!b || !c) continue;
+      b.updateWorldMatrix(true, false); c.updateWorldMatrix(true, false);
+      const cur = _v1.setFromMatrixPosition(c.matrixWorld).sub(_v2.setFromMatrixPosition(b.matrixWorld)).normalize();
+      const want = _v2.copy(dir).normalize(); if (recoil && bn.startsWith('lowerarm')) want.y += 0.25; want.normalize().applyQuaternion(rq);
+      const rot = _q1.setFromUnitVectors(cur, want);
+      const wq = b.getWorldQuaternion(_q2).premultiply(rot);
+      const pq = b.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+      const target = pq.multiply(wq);
+      b.quaternion.slerp(target, w);
+      b.updateWorldMatrix(false, true);
+    }
+  }
+  muzzle() {
+    if (!this.weaponObj) return;
+    if (!this.flash) {
+      this.flash = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      this.flash.scale.set(1, 1, 2.2);
+    }
+    const len = isRifle(this.weaponId) ? 0.62 : 0.2;
+    this.weaponObj.add(this.flash); this.flash.position.set(0, 0.06, len); this.flashT = 0.06; this.flash.visible = true;
+  }
+  dispose() { this.mixer.stopAllAction(); this.root.removeFromParent(); }
+}
+
+/* aparência de um zumbi a partir da semente */
+export function zombieLook(seed: number): Look3 {
+  const R = (n: number) => { let h = (seed * 374761393 + n * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const tops = ['camiseta', 'manga', 'regata', 'jaqueta'] as const;
+  const styles = ['curto', 'raspado', 'longo', 'rabo', 'careca', 'curto'] as const;
+  return { body: R(1) < 0.55 ? 'm' : 'f', skin: Math.floor(R(2) * SKINS.length), hair: Math.floor(R(3) * 6), hairStyle: styles[Math.floor(R(7) * styles.length)], beard: R(4) < 0.3, shirt: CLOTHES[Math.floor(R(5) * CLOTHES.length)], pants: CLOTHES[Math.floor(R(6) * CLOTHES.length)], top: tops[Math.floor(R(8) * 4)], bottom: R(9) < 0.2 ? 'bermuda' : 'calca' };
+}

@@ -1,7 +1,8 @@
 'use client';
 /* Terra Morta — criação de personagem: aparência, profissão e traços. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CLOTHES, DEFAULT_LOOK, HAIR_STYLES, HAIRS, PROFS, SKINS, TRAITS, type Look } from '@/lib/zed/data';
+import { BOTTOMS, CLOTHES, DEFAULT_LOOK, HAIR_STYLES, HAIRS, PROFS, SHOES, SKINS, TOPS, TRAITS, type Look } from '@/lib/zed/data';
+import { Preview3D } from './r3d/Preview3D';
 import { cn } from '@/lib/utils';
 import { Renderer } from './render';
 
@@ -45,7 +46,7 @@ export function Creator({ initial, onDone, onCancel }: { initial?: Partial<CharS
   return (
     <div className="mx-auto max-w-xl pb-10 text-white">
       <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
-        <Preview look={look} />
+        <Preview3D look={look} fallback={<Preview look={look} />} />
         <div className="w-full flex-1">
           <H>Nome</H>
           <input value={name} onChange={(e) => setName(e.target.value.slice(0, 18))} placeholder="Como seu sobrevivente se chama?" className="w-full rounded-2xl bg-white/10 px-4 py-3 text-[16px] outline-none placeholder:text-white/35" />
@@ -61,8 +62,12 @@ export function Creator({ initial, onDone, onCancel }: { initial?: Partial<CharS
       {look.body === 'm' && <button onClick={() => set({ beard: !look.beard })} className={cn('mt-3 rounded-full px-4 py-1.5 text-[13px] font-semibold', look.beard ? 'bg-amber-500 text-black' : 'bg-white/10')}>Barba {look.beard ? '✓' : ''}</button>}
       <H>Camisa</H>
       <div className="flex flex-wrap gap-3">{CLOTHES.map((c) => <Sw key={c} c={c} on={look.shirt === c} onClick={() => set({ shirt: c })} />)}</div>
+      <div className="mt-3 flex flex-wrap gap-1.5">{TOPS.map(([k, l]) => <button key={k} onClick={() => set({ top: k })} className={cn('rounded-full px-3 py-1.5 text-[13px] font-semibold', (look.top ?? 'camiseta') === k ? 'bg-amber-500 text-black' : 'bg-white/10')}>{l}</button>)}</div>
       <H>Calça</H>
       <div className="flex flex-wrap gap-3">{CLOTHES.map((c) => <Sw key={c} c={c} on={look.pants === c} onClick={() => set({ pants: c })} />)}</div>
+      <div className="mt-3 flex flex-wrap gap-1.5">{BOTTOMS.map(([k, l]) => <button key={k} onClick={() => set({ bottom: k })} className={cn('rounded-full px-3 py-1.5 text-[13px] font-semibold', (look.bottom ?? 'calca') === k ? 'bg-amber-500 text-black' : 'bg-white/10')}>{l}</button>)}</div>
+      <H>Calçado</H>
+      <div className="flex flex-wrap gap-3">{SHOES.map((c) => <Sw key={c} c={c} on={(look.shoes ?? SHOES[0]) === c} onClick={() => set({ shoes: c })} />)}</div>
       <H>Profissão antes do fim do mundo</H>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {PROFS.map((p) => (

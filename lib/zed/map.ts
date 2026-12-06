@@ -27,7 +27,9 @@ export const fbm = (x: number, y: number, s: number) => vnoise(x, y, s) * 0.6 + 
 
 export type ObjType = 'geladeira' | 'armario' | 'fogao' | 'pia' | 'mesa' | 'cadeira' | 'cama' | 'guarda' | 'comoda' | 'vaso' | 'pia_b' | 'banheira' | 'sofa' | 'tv' | 'estante' | 'prateleira' | 'balcao' | 'caixa' | 'bomba' | 'carro' | 'poco' | 'banco' | 'altar' | 'maca' | 'armario_med' | 'armario_pol' | 'mesa_escritorio' | 'carteira' | 'feno' | 'trator' | 'lixeira' | 'fogueira';
 export interface Obj { id: number; x: number; y: number; w: number; h: number; type: ObjType; loot?: string; solid: boolean; color?: string; rot?: number; water?: boolean; fire?: boolean; gas?: boolean; bed?: boolean; wood?: boolean }
-export interface Building { id: number; x: number; y: number; w: number; h: number; kind: string; name: string; roof: string }
+export interface Building { id: number; x: number; y: number; w: number; h: number; kind: string; name: string; roof: string; prefab?: number; rot?: number }
+/** prédios prontos do kit da cidade (largura x profundidade em tiles) */
+export const PREFABS = [{ name: 'Building_Large_2', w: 21, h: 17 }, { name: 'Building_Medium_2_001', w: 15, h: 13 }, { name: 'Building_Small_1', w: 13, h: 15 }];
 export interface DoorState { open: boolean; locked: boolean; hp: number; bar: number; bhp?: number; broken?: boolean }
 export interface WinState { broken: boolean; bar: number; hp: number; bhp?: number }
 export interface Zone { x: number; y: number; w: number; h: number; name: string }
@@ -43,7 +45,7 @@ const ROOFS = ['#3d3532', '#4a3b33', '#2f3438', '#45403a', '#3a2f2f', '#353a33',
 const CAR = ['#5c6a73', '#7a2f2b', '#2c3e50', '#8b8b83', '#3b4d3a', '#a3967a', '#1f1f22', '#6e5a3e'];
 const STREETS = ['Rua das Palmeiras', 'Rua São José', 'Av. Brasil', 'Rua do Sol', 'Rua da Paz', 'Rua Esperança', 'Rua 7 de Setembro', 'Rua Boa Vista'];
 
-export function generate(seed: number): GameMap {
+export function generate(seed: number, ver = 1): GameMap {
   const R = rng(seed);
   const tiles = new Uint8Array(MW * MH).fill(T.GRASS);
   const bld = new Int16Array(MW * MH).fill(-1);
@@ -199,7 +201,8 @@ export function generate(seed: number): GameMap {
     blocks.push({ x, y, w, h, d: Math.hypot(x + w / 2 - cx, y + h / 2 - cy) });
   }
   blocks.sort((p, q) => p.d - q.d);
-  let si = 0; let street = 0;
+  let si = 0; let street = 0; let prefabs = 0;
+  const PREDIOS = ['Edifício Atlântico', 'Hotel Central', 'Edifício São Paulo', 'Banco do Povo', 'Edifício Aurora', 'Prédio da Prefeitura', 'Edifício Esperança'];
   for (const bk of blocks) {
     const special = si < specials.length && (bk.d < 70 || R.chance(0.15)) ? specials[si++] : null;
     if (special) {
@@ -229,6 +232,17 @@ export function generate(seed: number): GameMap {
       }
       for (let k = 0; k < (kind === 'hospital' ? 14 : kind === 'policia' ? 8 : 5); k++) spawns.push({ x: x + 2 + R.f() * (w - 4), y: y + 2 + R.f() * (h - 4), w: 1 });
       spawns.push({ x: df[0] - 2, y: df[1], w: 3 });
+      continue;
+    }
+    // centro (mapa v2): prédios altos fechados
+    if (ver >= 2 && prefabs < 7 && bk.d < 80 && hash(bk.x, bk.y, seed + 41) < 0.7) {
+      const k = prefabs % PREFABS.length; const pf = PREFABS[k]; prefabs++;
+      rect(bk.x - 1, bk.y - 1, bk.w + 2, bk.h + 2, T.SIDEWALK);
+      const x = bk.x + Math.floor((bk.w - pf.w) / 2), y = bk.y + Math.floor((bk.h - pf.h) / 2);
+      const id = buildings.length;
+      buildings.push({ id, x, y, w: pf.w, h: pf.h, kind: 'predio', name: PREDIOS[(prefabs - 1) % PREDIOS.length], roof: '#333', prefab: k, rot: 0 });
+      for (let j = y; j < y + pf.h; j++) for (let i = x; i < x + pf.w; i++) { set(i, j, T.WALL); bld[idx(i, j)] = id; }
+      for (let q = 0; q < 4; q++) spawns.push({ x: bk.x + R.f() * bk.w, y: q % 2 ? bk.y - 0.5 : bk.y + bk.h + 0.5, w: 2 });
       continue;
     }
     // bairro residencial: lotes com casas

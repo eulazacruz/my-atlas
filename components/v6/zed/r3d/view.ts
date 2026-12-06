@@ -1,0 +1,296 @@
+/* Terra Morta 3D — cena: câmera isométrica que segue o jogador, luz do dia/noite, lanterna, fogo,
+   blocos da cidade carregados por perto, telhados que somem quando você entra, personagens e zumbis. */
+import * as THREE from 'three';
+import { ITEMS } from '@/lib/zed/data';
+import { idx, inb, MH, MW, T } from '@/lib/zed/map';
+import { lightLevel, type Player, type World } from '@/lib/zed/sim';
+import { Actor, isRifle, zombieLook, type Look3 } from './actor';
+import type { ZAssets } from './assets';
+import { Builder, carve, CH, WALL_H } from './build';
+
+const ELEV = 0.8; // ~46°
+const YAW = Math.PI / 4;
+
+interface ChunkRec { g: THREE.Group; doors: Map<number, { o: THREE.Group; k: string }>; wins: Map<number, { o: THREE.Group; k: string }> }
+interface ActorRec { a: Actor; seen: number; lx: number; ly: number; sp: number; label?: THREE.Sprite; dying?: number }
+
+export class View3D {
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
+  sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; spot: THREE.SpotLight; fireLights: THREE.PointLight[] = [];
+  B: Builder; chunks = new Map<number, ChunkRec>(); roofs = new Map<number, THREE.Group>(); pending: number[] = [];
+  actors = new Map<string, ActorRec>(); pools: { m: Actor[]; f: Actor[] } = { m: [], f: [] };
+  decals: THREE.InstancedMesh; decalN = -1; piles: THREE.InstancedMesh; flames: THREE.InstancedMesh; heli: THREE.Group | null = null;
+  dist = 27; camTarget = new THREE.Vector3(); quality: number; shake = 0; t = 0;
+  ray = new THREE.Raycaster(); groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  explored = new Uint8Array(MW * MH);
+  constructor(public canvas: HTMLCanvasElement, public w: World, public A: ZAssets, quality = 2) {
+    this.quality = quality;
+    const r = new THREE.WebGLRenderer({ canvas, antialias: quality >= 2, powerPreference: 'high-performance' });
+    r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+    r.shadowMap.enabled = quality >= 1; r.shadowMap.type = quality >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality >= 2 ? 1.75 : quality === 1 ? 1.25 : 1));
+    this.renderer = r;
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 260);
+    this.scene.fog = new THREE.Fog(0x1a1d20, 30, 95);
+    this.hemi = new THREE.HemisphereLight(0xcfd8e6, 0x3a3428, 0.9); this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffeedd, 2.4); this.sun.castShadow = quality >= 1;
+    const ss = quality >= 2 ? 2048 : 1024; this.sun.shadow.mapSize.set(ss, ss);
+    const sc = this.sun.shadow.camera; sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 120; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target);
+    this.spot = new THREE.SpotLight(0xfff1d6, 0, 22, 0.42, 0.45, 1.2); this.spot.castShadow = quality >= 2; this.spot.shadow.mapSize.set(512, 512); this.spot.shadow.bias = -0.002;
+    this.scene.add(this.spot, this.spot.target);
+    for (let i = 0; i < (quality >= 2 ? 4 : 2); i++) { const l = new THREE.PointLight(0xff8a3a, 0, 9, 1.4); this.fireLights.push(l); this.scene.add(l); }
+    this.B = new Builder(A, w.m, quality);
+    // sangue no chão
+    const dm = new THREE.MeshStandardMaterial({ map: A.t.splat, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, roughness: 0.4 });
+    const dg = new THREE.PlaneGeometry(1, 1); dg.rotateX(-Math.PI / 2);
+    this.decals = new THREE.InstancedMesh(dg, dm, 900); this.decals.count = 0; this.decals.renderOrder = 2; this.decals.frustumCulled = false; this.scene.add(this.decals);
+    // pilhas de itens
+    this.piles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.22, 0.35), new THREE.MeshStandardMaterial({ color: 0x7a6440, roughness: 0.9 }), 400); this.piles.count = 0; this.piles.castShadow = true; this.piles.frustumCulled = false; this.scene.add(this.piles);
+    // chamas
+    const fm = new THREE.MeshBasicMaterial({ map: A.t.flame, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const fg = new THREE.PlaneGeometry(0.9, 1.3); fg.translate(0, 0.6, 0);
+    this.flames = new THREE.InstancedMesh(fg, fm, 120); this.flames.count = 0; this.flames.frustumCulled = false; this.scene.add(this.flames);
+  }
+
+  resize(wd: number, ht: number) { this.renderer.setSize(wd, ht, false); this.camera.aspect = wd / Math.max(1, ht); this.camera.updateProjectionMatrix(); }
+  zoom(k: number) { this.dist = Math.max(13, Math.min(48, this.dist * k)); }
+
+  /* direção do joystick (tela) → direção no mapa */
+  screenToWorldDir(dx: number, dy: number) {
+    const fx = -Math.sin(YAW), fz = -Math.cos(YAW); // "para cima" na tela
+    const rx = Math.cos(YAW), rz = -Math.sin(YAW);  // "para a direita"
+    return { x: dx * rx - dy * fx, y: dx * rz - dy * fz };
+  }
+  /** ângulo na tela (0 = direita, sentido horário) de um vetor do mapa */
+  screenAngle(dx: number, dy: number) {
+    const rx = Math.cos(YAW), rz = -Math.sin(YAW), ux = -Math.sin(YAW), uz = -Math.cos(YAW);
+    return Math.atan2(-(dx * ux + dy * uz), dx * rx + dy * rz);
+  }
+  pickGround(clientX: number, clientY: number): { x: number; y: number } | null {
+    const rc = this.canvas.getBoundingClientRect();
+    const v = new THREE.Vector2(((clientX - rc.left) / rc.width) * 2 - 1, -((clientY - rc.top) / rc.height) * 2 + 1);
+    this.ray.setFromCamera(v, this.camera); const p = new THREE.Vector3();
+    return this.ray.ray.intersectPlane(this.groundPlane, p) ? { x: p.x, y: p.z } : null;
+  }
+
+  /* ── blocos ── */
+  key(cx: number, cy: number) { return cy * 100 + cx; }
+  updateChunks(px: number, py: number) {
+    const R = 2; const pcx = Math.floor(px / CH), pcy = Math.floor(py / CH);
+    const want = new Set<number>();
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const cx = pcx + dx, cy = pcy + dy; if (cx < 0 || cy < 0 || cx * CH >= MW || cy * CH >= MH) continue; if (Math.hypot(dx, dy) > R + 0.5) continue; want.add(this.key(cx, cy)); }
+    for (const [k, c] of this.chunks) if (!want.has(k)) { this.disposeGroup(c.g); for (const d of c.doors.values()) this.disposeGroup(d.o); for (const d of c.wins.values()) this.disposeGroup(d.o); this.chunks.delete(k); }
+    const missing = [...want].filter((k) => !this.chunks.has(k)).sort((a, b) => Math.hypot((a % 100) - pcx, Math.floor(a / 100) - pcy) - Math.hypot((b % 100) - pcx, Math.floor(b / 100) - pcy));
+    // um por quadro (o primeiro de todos de uma vez, para não começar no vazio)
+    const n = this.chunks.size === 0 ? missing.length : Math.min(1, missing.length);
+    for (let i = 0; i < n; i++) this.buildChunk(missing[i]);
+    // telhados dos prédios dentro dos blocos
+    const keepRoof = new Set<number>();
+    for (const b of this.w.m.buildings) { const cx = Math.floor((b.x + b.w / 2) / CH), cy = Math.floor((b.y + b.h / 2) / CH); if (this.chunks.has(this.key(cx, cy)) || (b.prefab !== undefined && Math.hypot(b.x + b.w / 2 - px, b.y + b.h / 2 - py) < 90)) keepRoof.add(b.id); }
+    for (const [id, g] of this.roofs) if (!keepRoof.has(id)) { this.disposeGroup(g, !!g.userData.prefab); this.roofs.delete(id); }
+    for (const id of keepRoof) if (!this.roofs.has(id)) { const g = this.B.roof(id); this.scene.add(g); this.roofs.set(id, g); }
+  }
+  buildChunk(k: number) {
+    const cx = k % 100, cy = Math.floor(k / 100);
+    const g = this.B.chunk(cx, cy); this.scene.add(g);
+    const rec: ChunkRec = { g, doors: new Map(), wins: new Map() };
+    for (let y = cy * CH; y < cy * CH + CH; y++) for (let x = cx * CH; x < cx * CH + CH; x++) {
+      if (!inb(x, y)) continue; const i = idx(x, y); const t = this.w.m.tiles[i];
+      if (t === T.DOOR && this.w.m.doors.has(i)) { const ext = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => inb(x + a, y + b) && this.w.m.bld[idx(x + a, y + b)] < 0); const o = this.B.door(x, y, ext); this.scene.add(o); rec.doors.set(i, { o, k: '' }); }
+      if (t === T.WINDOW && this.w.m.wins.has(i)) { const o = this.B.window(x, y); this.scene.add(o); rec.wins.set(i, { o, k: '' }); }
+    }
+    this.chunks.set(k, rec);
+  }
+  disposeGroup(g: THREE.Object3D, shared = false) {
+    g.removeFromParent();
+    if (shared) return;
+    g.traverse((n) => { const me = n as THREE.Mesh; if (me.isMesh && !(me as THREE.InstancedMesh).isInstancedMesh) me.geometry?.dispose(); if ((me as THREE.InstancedMesh).isInstancedMesh) (me as THREE.InstancedMesh).dispose(); });
+  }
+  syncDoors() {
+    const m = this.w.m;
+    for (const c of this.chunks.values()) {
+      for (const [i, d] of c.doors) {
+        const s = m.doors.get(i); if (!s) continue; const k = `${s.open ? 1 : 0}${s.broken ? 1 : 0}${s.bar}`; if (k === d.k) continue; d.k = k;
+        const hinge = d.o.userData.hinge as THREE.Group; hinge.visible = !s.broken; hinge.rotation.y = s.open ? -Math.PI / 2 * 0.92 : 0;
+        this.B.planks(d.o.userData.bars, s.broken ? 0 : s.bar, 0.3, 2.0);
+      }
+      for (const [i, wd] of c.wins) {
+        const s = m.wins.get(i); if (!s) continue; const k = `${s.broken ? 1 : 0}${s.bar}`; if (k === wd.k) continue; wd.k = k;
+        (wd.o.userData.glass as THREE.Mesh).visible = !s.broken; this.B.planks(wd.o.userData.bars, s.bar, 0.95, 2.05);
+      }
+    }
+  }
+
+  /* ── personagens ── */
+  getActor(key: string, sex: 'm' | 'f') {
+    let r = this.actors.get(key);
+    if (r && r.a.sex !== sex) { this.release(key); r = undefined; }
+    if (!r) { const a = this.pools[sex].pop() ?? new Actor(this.A, sex); a.key = ''; a.revive(); a.root.visible = true; this.scene.add(a.root); r = { a, seen: 0, lx: NaN, ly: NaN, sp: 0 }; this.actors.set(key, r); }
+    return r;
+  }
+  release(key: string) {
+    const r = this.actors.get(key); if (!r) return; this.actors.delete(key);
+    r.a.root.removeFromParent(); r.a.setWeapon(null); r.a.mixer.stopAllAction(); r.a.base = ''; r.a.once = null; r.a.deathPlayed = false;
+    if (r.label) { r.label.removeFromParent(); (r.label.material as THREE.SpriteMaterial).map?.dispose(); r.label.material.dispose(); }
+    if (this.pools[r.a.sex].length < 30) this.pools[r.a.sex].push(r.a);
+  }
+  label(text: string) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d')!;
+    g.font = 'bold 30px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillText(text, 129, 42); g.fillStyle = '#f3f4f6'; g.fillText(text, 128, 40);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(2, 0.5, 1); s.renderOrder = 10; return s;
+  }
+
+  visibleFn(me: Player, light: number) {
+    const w = this.w;
+    const visR = (light > 0.5 ? 26 : 7 + light * 8) * (me.traits.includes('olhos') ? 1.25 : 1) * (me.traits.includes('miope') ? 0.8 : 1);
+    const fires = [...w.fires.values()];
+    return (x: number, y: number) => {
+      const d = Math.hypot(x - me.x, y - me.y); if (d < 1.8) return true;
+      const a = Math.atan2(y - me.y, x - me.x);
+      const flashOk = me.flash && d < 18 && Math.abs(Math.atan2(Math.sin(a - me.dir), Math.cos(a - me.dir))) < 0.5;
+      const fireOk = fires.some((f) => Math.hypot(f.x - x, f.y - y) < 5);
+      if (d > visR && !flashOk && !fireOk) return false;
+      return w.los(me.x, me.y, x, y);
+    };
+  }
+
+  frame(dt: number) {
+    this.t += dt;
+    const w = this.w; const me = w.P; if (!me) return;
+    const light = lightLevel(w.time);
+    // câmera
+    const tgt = new THREE.Vector3(me.x, 0.9, me.y);
+    this.camTarget.lerp(tgt, Math.min(1, dt * 6)); if (this.camTarget.distanceTo(tgt) > 8) this.camTarget.copy(tgt);
+    const ch = Math.cos(ELEV) * this.dist, cv = Math.sin(ELEV) * this.dist;
+    const off = new THREE.Vector3(Math.sin(YAW) * ch, cv, Math.cos(YAW) * ch);
+    this.camera.position.copy(this.camTarget).add(off);
+    if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 3); this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.3; this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.3; }
+    this.camera.lookAt(this.camTarget);
+    // recorte e telhados
+    const myB = w.m.bld[idx(Math.floor(me.x), Math.floor(me.y))];
+    const inside = myB >= 0 && w.m.buildings[myB]?.prefab === undefined;
+    carve.uPl.value.set(me.x, 0, me.y); carve.uCd.value.set(Math.sin(YAW), Math.cos(YAW)).normalize(); carve.uCr.value = inside ? 3.2 : 2.0; carve.uIn.value = inside ? 1 : 0;
+    for (const [id, g] of this.roofs) g.visible = !(id === myB && inside);
+    this.updateChunks(me.x, me.y);
+    this.syncDoors();
+    // luz do dia
+    const night = 1 - light;
+    const h = ((w.time / 60) % 24); const sunA = ((h - 6) / 12) * Math.PI; const up = Math.max(0.15, Math.sin(Math.min(Math.PI, Math.max(0, sunA))));
+    this.sun.position.set(me.x - Math.cos(sunA) * 26 + 8, 10 + up * 40, me.y + 22); this.sun.target.position.set(me.x, 0, me.y);
+    this.sun.intensity = 0.25 + light * 2.4; this.sun.color.setHSL(light > 0.6 ? 0.1 : 0.6, light > 0.6 ? 0.25 : 0.35, light > 0.6 ? 0.92 : 0.75);
+    this.hemi.intensity = 0.1 + light * 0.8; this.hemi.color.setHSL(0.6, 0.25 + night * 0.3, 0.6 + light * 0.25);
+    const fogc = new THREE.Color().setHSL(0.6, 0.18, 0.04 + light * 0.32); (this.scene.fog as THREE.Fog).color.copy(fogc); (this.scene.fog as THREE.Fog).near = 20 + light * 25; (this.scene.fog as THREE.Fog).far = 60 + light * 60;
+    this.renderer.setClearColor(fogc);
+    // lanterna
+    if (me.flash) {
+      const fx = Math.cos(me.dir), fz = Math.sin(me.dir);
+      this.spot.position.set(me.x + fx * 0.3, 1.35, me.y + fz * 0.3); this.spot.target.position.set(me.x + fx * 10, 0, me.y + fz * 10); this.spot.intensity = 60 + Math.random() * 3;
+    } else this.spot.intensity = 0;
+    // fogo
+    const fires = [...w.fires.values()].sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
+    this.fireLights.forEach((l, i) => { const f = fires[i]; if (!f || Math.hypot(f.x - me.x, f.y - me.y) > 40) { l.intensity = 0; return; } l.position.set(f.x, 1.2, f.y); l.intensity = (f.camp ? 6 : 12) * (0.85 + Math.sin(this.t * 13 + i) * 0.1 + Math.random() * 0.08); });
+    {
+      const dm = new THREE.Matrix4(); let n = 0; const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, YAW, 0));
+      for (const f of fires) { if (Math.hypot(f.x - me.x, f.y - me.y) > 45) continue; const k = f.camp ? 3 : 9; for (let j = 0; j < k && n < 120; j++) { const a = j * 2.4 + f.x, rr = f.camp ? 0.15 : f.r * 0.7 * ((j * 0.37) % 1); const s = (f.camp ? 0.7 : 1.2) * (0.75 + Math.sin(this.t * 9 + j * 1.7) * 0.25); dm.compose(new THREE.Vector3(f.x + Math.cos(a) * rr, 0.05, f.y + Math.sin(a) * rr), q, new THREE.Vector3(s, s * (1 + Math.sin(this.t * 14 + j) * 0.15), s)); this.flames.setMatrixAt(n++, dm); } }
+      for (const z of w.zeds.values()) if (z.burn > 0 && n < 120 && Math.hypot(z.x - me.x, z.y - me.y) < 40) { dm.compose(new THREE.Vector3(z.x, 0.4, z.y), q, new THREE.Vector3(0.9, 1.1, 0.9)); this.flames.setMatrixAt(n++, dm); }
+      this.flames.count = n; this.flames.instanceMatrix.needsUpdate = true;
+    }
+    // sangue
+    if (this.decalN !== w.decals.length + (w.decals[0]?.k ?? 0)) {
+      this.decalN = w.decals.length + (w.decals[0]?.k ?? 0); const dm = new THREE.Matrix4(); let n = 0;
+      for (const d of w.decals) { if (n >= 900) break; const s = d.r * 2.4; const yy = this.floorY(d.x, d.y) + 0.012; dm.compose(new THREE.Vector3(d.x, yy, d.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), d.k), new THREE.Vector3(s, 1, s)); this.decals.setMatrixAt(n++, dm); }
+      this.decals.count = n; this.decals.instanceMatrix.needsUpdate = true;
+    }
+    // personagens
+    const vis = this.visibleFn(me, light); const seen = new Set<string>();
+    const near = (x: number, y: number, r = 42) => Math.abs(x - me.x) < r && Math.abs(y - me.y) < r;
+    for (const p of w.players.values()) {
+      if (!near(p.x, p.y, 60)) continue; const key = 'p' + p.id; seen.add(key);
+      const r = this.getActor(key, p.look.body);
+      r.a.setLook(p.look as Look3);
+      const it = p.hand >= 0 ? p.inv[p.hand] : null; const wep = it?.d ?? null; const def = wep ? ITEMS[wep] : null;
+      r.a.setWeapon(wep && (def?.cat === 'gun' || def?.cat === 'melee') ? wep : p.flash ? 'lanterna' : null);
+      const sp = this.speed(r, p.x, p.y, dt);
+      r.a.update(dt, { x: p.x, y: p.y, dir: p.dir, speed: sp, run: p.run, sneak: p.sneak, dead: p.dead, sleeping: p.sleeping, busy: p.action ? (/Barric|Martel|Constr|Prega/.test(p.action.name) ? 'work' : 'pickup') : null, weapon: wep, gun: def?.cat === 'gun', swing: p.swing, shot: p.shot }, null);
+      r.a.root.position.y = this.floorY(p.x, p.y);
+      if (p.id !== w.me && !r.label) { r.label = this.label(p.name); r.a.root.add(r.label); r.label.position.set(0, 2.25, 0); }
+      if (p.id === w.me && p.shot > 0 && def && isRifle(wep)) this.shake = Math.max(this.shake, 0.4);
+    }
+    let animated = 0;
+    for (const z of w.zeds.values()) {
+      if (z.hp <= 0 || !near(z.x, z.y)) continue;
+      const visible = vis(z.x, z.y); const key = 'z' + z.id;
+      const has = this.actors.get(key);
+      if (!visible && !has) continue;
+      const lk = zombieLook(z.seed);
+      const r = this.getActor(key, lk.body); seen.add(key);
+      r.seen = visible ? Math.min(1, r.seen + dt * 4) : Math.max(0, r.seen - dt * 2.5);
+      r.a.root.visible = r.seen > 0.02;
+      if (!r.a.root.visible) continue;
+      r.a.setLook(lk, { type: z.type, seed: z.seed });
+      const sp = this.speed(r, z.x, z.y, dt);
+      const tooFar = !near(z.x, z.y, 30) || animated > 60;
+      if (!tooFar) animated++;
+      const tgt = z.target ? w.players.get(z.target) : null;
+      const attacking = !!tgt && Math.hypot(tgt.x - z.x, tgt.y - z.y) < 1.3 && z.st === 'chase';
+      r.a.update(tooFar ? dt * 0.5 : dt, { x: z.x, y: z.y, dir: z.dir, speed: z.stun > 0 ? 0 : sp, down: z.down > 0, crawl: z.type === 'crawler', attack: attacking || z.st === 'bang', hit: z.stun > 0 ? Math.min(1, z.stun * 3) : 0 }, z.type);
+      r.a.root.position.y = this.floorY(z.x, z.y);
+    }
+    // corpos (perto) com a pose da morte
+    let corpses = 0;
+    for (const p of w.piles.values()) {
+      if (!p.corpse || corpses > 14 || !near(p.x, p.y, 26)) continue;
+      const key = 'c' + p.id; corpses++; seen.add(key);
+      const isZ = p.corpse.type !== 'p'; const lk = isZ ? zombieLook(p.corpse.look) : zombieLook(p.corpse.look);
+      const r = this.getActor(key, lk.body);
+      if (!r.a.deathPlayed) {
+        r.a.setLook(lk, isZ ? { type: p.corpse.type as never, seed: p.corpse.look } : undefined);
+        // se o zumbi acabou de cair aqui, aproveita a animação de morte
+        let fresh = false; for (const [k2, o] of this.actors) if (k2.startsWith('z') && !w.zeds.has(Number(k2.slice(1))) && Math.hypot(o.a.root.position.x - p.x, o.a.root.position.z - p.y) < 1.2) { fresh = true; this.release(k2); break; }
+        r.a.update(0, { x: p.x, y: p.y, dir: p.corpse.dir, speed: 0, dead: true }, isZ ? (p.corpse.type as never) : null);
+        r.a.root.rotation.y = Math.PI / 2 - p.corpse.dir;
+        if (!fresh) r.a.mixer.update(5);
+      }
+      r.a.update(dt, { x: p.x, y: p.y, dir: p.corpse.dir, speed: 0, dead: true }, null);
+      r.a.root.position.y = this.floorY(p.x, p.y);
+    }
+    for (const k of [...this.actors.keys()]) if (!seen.has(k)) this.release(k);
+    // pilhas de itens
+    { const dm = new THREE.Matrix4(); let n = 0; for (const p of w.piles.values()) { if (p.corpse || !p.items.length || n >= 400 || !near(p.x, p.y, 40)) continue; dm.compose(new THREE.Vector3(p.x, this.floorY(p.x, p.y) + 0.11, p.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (p.x * 7) % 6), new THREE.Vector3(1, 1, 1)); this.piles.setMatrixAt(n++, dm); } this.piles.count = n; this.piles.instanceMatrix.needsUpdate = true; }
+    // helicóptero
+    this.updateHeli();
+    // explorado
+    for (let j = -10; j <= 10; j++) for (let i = -10; i <= 10; i++) { const x = Math.floor(me.x) + i, y = Math.floor(me.y) + j; if (inb(x, y)) this.explored[idx(x, y)] = 1; }
+    this.renderer.render(this.scene, this.camera);
+  }
+  speed(r: ActorRec, x: number, y: number, dt: number) {
+    if (!Number.isNaN(r.lx) && dt > 0) { const v = Math.hypot(x - r.lx, y - r.ly) / dt; r.sp += (Math.min(9, v) - r.sp) * Math.min(1, dt * 10); }
+    r.lx = x; r.ly = y; return r.sp;
+  }
+  floorY(x: number, y: number) {
+    const xi = Math.floor(x), yi = Math.floor(y); if (!inb(xi, yi)) return 0;
+    const t = this.w.m.tiles[idx(xi, yi)];
+    return t === T.SIDEWALK ? 0.12 : t === T.WOOD || t === T.TILE || t === T.CARPET || t === T.CONCRETE || t === T.DOOR || t === T.WINDOW ? 0.08 : t === T.BRIDGE ? 0.15 : t === T.WATER ? -0.45 : 0;
+  }
+  updateHeli() {
+    const hl = this.w.heli; if (!hl) { if (this.heli) this.heli.visible = false; return; }
+    const tt = (this.w.time - hl.at) / 30; if (tt < 0 || tt > 1) { if (this.heli) this.heli.visible = false; return; }
+    if (!this.heli) {
+      const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: 0x2f3a2c, roughness: 0.6, metalness: 0.3 });
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.9, 2.6, 4, 10), m); body.rotation.z = Math.PI / 2; g.add(body);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(4, 0.3, 0.3), m); tail.position.set(-3, 0.3, 0); g.add(tail);
+      const rotor = new THREE.Mesh(new THREE.BoxGeometry(9, 0.05, 0.3), new THREE.MeshStandardMaterial({ color: 0x111111 })); rotor.position.y = 1.1; g.add(rotor); g.userData.rotor = rotor;
+      g.traverse((n) => { if ((n as THREE.Mesh).isMesh) (n as THREE.Mesh).castShadow = true; }); this.heli = g; this.scene.add(g);
+    }
+    this.heli.visible = true; const x = hl.x0 + (hl.x1 - hl.x0) * tt, y = hl.y0 + (hl.y1 - hl.y0) * tt;
+    this.heli.position.set(x, 18, y); this.heli.rotation.y = -Math.atan2(hl.y1 - hl.y0, hl.x1 - hl.x0); (this.heli.userData.rotor as THREE.Mesh).rotation.y = this.t * 30;
+  }
+  dispose() {
+    for (const k of [...this.actors.keys()]) this.release(k);
+    this.scene.traverse((n) => { const me = n as THREE.Mesh; if (me.isMesh) me.geometry?.dispose(); });
+    this.renderer.dispose();
+  }
+}
+export { WALL_H };

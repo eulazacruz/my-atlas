@@ -10,6 +10,8 @@ import { cn } from '@/lib/utils';
 import { ZAudio } from './audio';
 import type { ZNet } from './net';
 import { Renderer } from './render';
+import { loadZedAssets } from './r3d/assets';
+import type { View3D } from './r3d/view';
 
 type Panel = null | 'inv' | 'craft' | 'health' | 'map' | 'menu';
 type Loot = null | { kind: 'obj'; id: number } | { kind: 'pile'; id: string };
@@ -17,7 +19,26 @@ interface Hud { hp: number; food: number; water: number; energy: number; stam: n
 
 export function GameView({ world, net, onSave, onExit, onDead }: { world: World; net: ZNet | null; onSave: (final?: boolean) => void; onExit: () => void; onDead: (p: Player) => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
+  const cv3 = useRef<HTMLCanvasElement>(null);
   const R = useMemo(() => new Renderer(world), [world]);
+  const v3 = useRef<View3D | null>(null);
+  const [load3, setLoad3] = useState<number | 'fail' | 'ok'>(0);
+  const [quality, setQuality] = useState(() => { try { return Number(localStorage.getItem('zed:q') ?? '2'); } catch { return 2; } });
+  useEffect(() => {
+    if (quality < 0) { setLoad3('fail'); return; }
+    let alive = true; let view: View3D | null = null;
+    (async () => {
+      try {
+        const A = await loadZedAssets((p) => alive && setLoad3(p));
+        const { View3D } = await import('./r3d/view');
+        if (!alive || !cv3.current) return;
+        view = new View3D(cv3.current, world, A, quality);
+        R.explored = view.explored; v3.current = view; setLoad3('ok');
+      } catch (e) { console.error(e); if (alive) setLoad3('fail'); }
+    })();
+    return () => { alive = false; v3.current = null; view?.dispose(); };
+  }, [world, R, quality]);
+  const toWorld = (dx: number, dy: number) => (v3.current ? v3.current.screenToWorldDir(dx, dy) : { x: dx, y: dy });
   const audio = useMemo(() => new ZAudio(), []);
   const [hud, setHud] = useState<Hud | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
@@ -77,20 +98,24 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
       if (p && !touch.current) {
         const k = keys.current; let mx = 0, my = 0;
         if (k.has('w') || k.has('arrowup')) my -= 1; if (k.has('s') || k.has('arrowdown')) my += 1; if (k.has('a') || k.has('arrowleft')) mx -= 1; if (k.has('d') || k.has('arrowright')) mx += 1;
-        world.input.mx = mx; world.input.my = my; world.input.run = k.has('shift');
+        const wv = toWorld(mx, my); world.input.mx = wv.x; world.input.my = wv.y; world.input.run = k.has('shift');
       }
       if (touch.current) world.input.run = runToggle.current;
       if (attackHeld.current && p && !p.dead) {
         if (touch.current && p.cd <= 0) { let best: { a: number; d: number } | null = null; for (const z of world.zeds.values()) { const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 2.4 && (!best || d < best.d)) best = { a: Math.atan2(z.y - p.y, z.x - p.x), d }; } if (best) p.dir = best.a; }
         world.attack();
       }
-      world.update(dt);
+      if (load3 === 'ok' || load3 === 'fail') world.update(dt);
       net?.tick(dt);
       // sons
       if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : 26))); }
       world.sounds = [];
-      const c = cv.current;
-      if (c) {
+      const c = cv.current; const v = v3.current; const c3 = cv3.current;
+      if (v && c3) {
+        const W = c3.clientWidth, H = c3.clientHeight;
+        if (v.renderer.domElement.width !== Math.round(W * v.renderer.getPixelRatio())) v.resize(W, H);
+        v.frame(dt);
+      } else if (c && load3 === 'fail') {
         const dpr = Math.min(2, window.devicePixelRatio || 1); const W = c.clientWidth, H = c.clientHeight;
         if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
         const g = c.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -105,7 +130,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
           hp: p.hp, food: p.food, water: p.water, energy: p.energy, stam: p.stam, time: world.time, zone: world.zone(p), action: p.action ? { name: p.action.name, p: p.action.t / p.action.total } : null,
           msgs: world.msgs.map((m) => ({ text: m.text, color: m.color })), hand: hd ? `${hd.icon} ${hd.name}` : null, ammo: hd?.cat === 'gun' ? `${hand?.ammo ?? 0}/${hd.mag} · ${world.count(p, hd.ammo!)}` : hd?.dur ? `${Math.max(0, Math.round(((hand?.dur ?? 0) / hd.dur) * 100))}%` : null,
           bleeding: p.wounds.some((w) => !w.band), wounds: p.wounds.length, zinf: p.zinf, sick: p.sick, load: invWeight(p) / capacity(p), sneak: p.sneak, flash: p.flash, hasLight: p.inv.some((i) => i.d === 'lanterna'), sleeping: p.sleeping, dead: p.dead, kills: p.kills, days: Math.floor((world.time - p.born) / 1440) + 1,
-          peer: q ? { name: q.name, hp: q.hp, dist: Math.hypot(q.x - p.x, q.y - p.y), ang: Math.atan2(q.y - p.y, q.x - p.x), dead: q.dead } : null,
+          peer: q ? { name: q.name, hp: q.hp, dist: Math.hypot(q.x - p.x, q.y - p.y), ang: v3.current ? v3.current.screenAngle(q.x - p.x, q.y - p.y) : Math.atan2(q.y - p.y, q.x - p.x), dead: q.dead } : null,
           acts: actionsFor(p), near: [...world.zeds.values()].filter((z) => Math.hypot(z.x - p.x, z.y - p.y) < 8).length,
         });
         if (p.dead && !deadShown.current) { deadShown.current = true; onSave(); setTimeout(() => onDead(p), 2500); }
@@ -116,7 +141,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); };
-  }, [world, net, R, audio, actionsFor, onSave, onDead]);
+  }, [world, net, R, audio, actionsFor, onSave, onDead, load3]);
   useEffect(() => () => audio.stop(), [audio]);
 
   /* ── teclado e mouse ── */
@@ -138,19 +163,35 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleFlash = () => { const p = world.P; if (!p) return; let k = p.inv.findIndex((i) => i.d === 'lanterna' && (i.bat ?? 0) > 0); if (k < 0) k = p.inv.findIndex((i) => i.d === 'lanterna'); if (k >= 0) world.use(k); refresh(); };
-  const onMouse = (e: React.PointerEvent) => { if (touch.current || e.pointerType === 'touch') return; const c = cv.current!; const r = c.getBoundingClientRect(); world.input.aim = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
+  const onMouse = (e: React.PointerEvent) => {
+    if (touch.current || e.pointerType === 'touch') return;
+    const v = v3.current; const p = world.P;
+    if (v && p) { const g = v.pickGround(e.clientX, e.clientY); if (g) world.input.aim = Math.atan2(g.y - p.y, g.x - p.x); return; }
+    const c = cv.current!; const r = c.getBoundingClientRect(); world.input.aim = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2);
+  };
 
   /* ── joystick ── */
   const joy = useRef<{ id: number; x: number; y: number } | null>(null);
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const jStart = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); return; } touch.current = true; audio.init(); world.input.aim = null; joy.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); (e.target as Element).setPointerCapture(e.pointerId); };
-  const jMove = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') return onMouse(e); const j = joy.current; if (!j || j.id !== e.pointerId) return; let dx = e.clientX - j.x, dy = e.clientY - j.y; const d = Math.hypot(dx, dy); const max = 55; if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; } world.input.mx = dx / max; world.input.my = dy / max; setStick({ x: j.x, y: j.y, dx, dy }); };
+  const jMove = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') return onMouse(e); const j = joy.current; if (!j || j.id !== e.pointerId) return; let dx = e.clientX - j.x, dy = e.clientY - j.y; const d = Math.hypot(dx, dy); const max = 55; if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; } const wv = toWorld(dx / max, dy / max); world.input.mx = wv.x; world.input.my = wv.y; setStick({ x: j.x, y: j.y, dx, dy }); };
   const jEnd = () => { joy.current = null; world.input.mx = 0; world.input.my = 0; setStick(null); };
 
   const p = world.P;
   const ui = (
     <div className="fixed inset-0 z-[200] select-none overflow-hidden bg-black text-white" style={{ touchAction: 'none' }}>
-      <canvas ref={cv} className="absolute inset-0 h-full w-full" style={{ filter: 'saturate(0.72) contrast(1.06)' }} onPointerMove={onMouse} onPointerDown={(e) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); } }} />
+      <canvas ref={cv} className={cn('absolute inset-0 h-full w-full', load3 !== 'fail' && 'hidden')} style={{ filter: 'saturate(0.72) contrast(1.06)' }} onPointerMove={onMouse} onPointerDown={(e) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); } }} />
+      <canvas ref={cv3} className={cn('absolute inset-0 h-full w-full', load3 === 'fail' && 'hidden')} style={{ filter: 'saturate(0.8) contrast(1.05)' }} onPointerMove={onMouse} onWheel={(e) => v3.current?.zoom(e.deltaY > 0 ? 1.1 : 0.9)} onPointerDown={(e) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); } }} />
+      {typeof load3 === 'number' && (
+        <div className="absolute inset-0 z-20 grid place-items-center bg-[#0b0c0a]">
+          <div className="w-64 text-center">
+            <p className="text-[22px] font-black tracking-tight">TERRA MORTA</p>
+            <p className="mt-1 text-[12.5px] text-white/55">{load3 < 0.05 ? 'Preparando a cidade…' : 'Baixando modelos 3D (só na primeira vez)…'}</p>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${Math.round(load3 * 100)}%` }} /></div>
+            <button onClick={() => setQuality(-1)} className="mt-4 text-[12px] text-white/40 underline">Jogar na versão 2D</button>
+          </div>
+        </div>
+      )}
       {/* toque: metade esquerda = joystick */}
       <div className="absolute bottom-0 left-0 top-[18%] w-1/2" onPointerDown={jStart} onPointerMove={jMove} onPointerUp={jEnd} onPointerCancel={jEnd} />
       {stick && <div className="pointer-events-none absolute" style={{ left: stick.x - 60, top: stick.y - 60 }}><div className="h-[120px] w-[120px] rounded-full border border-white/20 bg-white/5" /><div className="absolute h-14 w-14 rounded-full bg-white/25" style={{ left: 33 + stick.dx, top: 33 + stick.dy }} /></div>}
@@ -166,6 +207,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
           {/* status */}
           <div className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] flex flex-col items-end gap-1.5">
             <div className="flex gap-1.5">
+              {load3 === 'ok' && <><button onClick={() => v3.current?.zoom(0.85)} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[19px] font-bold ring-1 ring-white/10">＋</button><button onClick={() => v3.current?.zoom(1.18)} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[19px] font-bold ring-1 ring-white/10">－</button></>}
               <button onClick={() => setPanel('map')} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[17px] ring-1 ring-white/10">🗺️</button>
               <button onClick={() => setPanel('menu')} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[17px] ring-1 ring-white/10">⏸</button>
             </div>
@@ -238,6 +280,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
                     {net && <p className="text-[13px] text-white/60">{net.peer ? `Jogando com ${net.peer.name} · você é ${net.role === 'host' ? 'o anfitrião' : 'convidado'}` : 'Esperando seu par entrar… (o jogo continua rodando)'}</p>}
                     <p className="text-[13px] text-white/60">{world.role === 'solo' ? 'Solo: o jogo fica parado enquanto você não está jogando.' : 'Co-op: o mundo só anda quando alguém está jogando.'}</p>
                     <button onClick={() => { audio.on = !audio.on; refresh(); }} className="w-full rounded-2xl bg-white/10 py-3 text-[15px] font-semibold">Som: {audio.on ? 'ligado' : 'desligado'}</button>
+                    <div className="rounded-2xl bg-white/[0.06] p-2"><p className="px-1 pb-1.5 text-[12px] font-semibold text-white/55">Gráficos</p><div className="grid grid-cols-4 gap-1.5">{([[-1, '2D'], [0, 'Leve'], [1, 'Médio'], [2, 'Alto']] as const).map(([q, l]) => <button key={q} onClick={() => { try { localStorage.setItem('zed:q', String(q)); } catch { /* */ } setLoad3(0); setQuality(q); }} className={cn('rounded-xl py-2 text-[13px] font-semibold', quality === q ? 'bg-amber-500 text-black' : 'bg-white/10')}>{l}</button>)}</div><p className="px-1 pt-1.5 text-[11px] text-white/40">Se o celular esquentar ou travar, use Leve.</p></div>
                     <button onClick={() => { onSave(true); onExit(); }} className="w-full rounded-2xl bg-amber-500 py-3 text-[15px] font-bold text-black">Salvar e sair</button>
                     <div className="mt-4 rounded-2xl bg-white/[0.05] p-3 text-[12.5px] leading-relaxed text-white/60">
                       <p className="font-bold text-white/80">Como jogar</p>

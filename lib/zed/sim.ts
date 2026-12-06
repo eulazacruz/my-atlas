@@ -87,8 +87,8 @@ export class World {
   flow = new Map<string, { ox: number; oy: number; d: Int16Array; at: number; px: number; py: number }>();
   heli: { x0: number; y0: number; x1: number; y1: number; at: number } | null = null; heliDone = false;
   respawnAcc = 0; lastHour = 0; dirtyChunks = new Set<number>(); kills = 0;
-  constructor(seed: number, me: string, role: 'host' | 'guest' | 'solo') {
-    this.m = generate(seed); this.me = me; this.role = role;
+  constructor(seed: number, me: string, role: 'host' | 'guest' | 'solo', mapv = 1) {
+    this.m = generate(seed, mapv); this.me = me; this.role = role;
   }
   get P() { return this.players.get(this.me)!; }
   emit(e: Ev) { if (this.role !== 'solo') this.out.push(e); }
@@ -318,7 +318,7 @@ export class World {
   shoot(p: Player, it: Item, def: (typeof ITEMS)[string]) {
     if (!it.ammo) { this.say('Sem munição. Recarregue (R).'); this.sound('click', p.x, p.y); p.cd = 0.3; return; }
     it.ammo -= 1; p.cd = def.cd ?? 0.5; p.shot = 0.08;
-    this.noise(p.x, p.y, def.noise ?? 40); this.sound(def.id === 'espingarda' ? 'shotgun' : def.id === 'rifle' ? 'rifle' : 'gun', p.x, p.y);
+    this.noise(p.x, p.y, def.noise ?? 40); this.sound(def.id === 'espingarda' || def.id === 'cano_serrado' ? 'shotgun' : def.id === 'rifle' || def.id === 'fuzil' ? 'rifle' : 'gun', p.x, p.y);
     // mira assistida: puxa para o zumbi mais próximo do centro da mira
     let dir = p.dir; let best = 0.28;
     for (const z of this.zeds.values()) { const d = Math.hypot(z.x - p.x, z.y - p.y); if (d > (def.range ?? 12)) continue; const a = Math.abs(ang(Math.atan2(z.y - p.y, z.x - p.x) - p.dir)); if (a < best && this.los(p.x, p.y, z.x, z.y)) { best = a; dir = Math.atan2(z.y - p.y, z.x - p.x); } }

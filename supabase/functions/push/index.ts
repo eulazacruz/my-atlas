@@ -153,6 +153,7 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
     else if (r.kind === 'alarm_snooze') [title, body] = [`${name} apertou soneca 😴`, 'Vai lá acordar! ⏰'];
     else if (r.kind === 'wish') [title, body, link] = [`${name} adicionou um desejo 🎁`, r.title, 'app.myatlas://action/tool/wishlist'];
     else if (r.kind === 'challenge') [title, body, link] = [`${name} começou um desafio 🏁`, r.title, 'app.myatlas://action/tool/challenges'];
+    else if (r.kind === 'zinvite') [title, body, link] = [`${name} entrou em Terra Morta 🧟`, 'Pega sua arma e vem sobreviver junto', 'app.myatlas://action/tool/games'];
     else return null;
   }
   else if (table === 'pet_walks') [title, body, link] = [`${name} levou o pet para passear 🐾`, 'Passeio do dia registrado', 'app.myatlas://action/open/pet'];

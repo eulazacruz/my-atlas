@@ -1,0 +1,421 @@
+'use client';
+/* Terra Morta — tela do jogo: loop, controles (toque e teclado), HUD, inventário, saque, criação, saúde e mapa. */
+import { AnimatePresence, motion } from 'framer-motion';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ITEMS, PROFS, RECIPES, ZTYPES } from '@/lib/zed/data';
+import { idx, MH, MW, T, TS } from '@/lib/zed/map';
+import { armorOf, capacity, clock, dayOf, invWeight, lightLevel, OBJ_NAMES, SKILL_NAMES, World, type Item, type Player } from '@/lib/zed/sim';
+import { cn } from '@/lib/utils';
+import { ZAudio } from './audio';
+import type { ZNet } from './net';
+import { Renderer } from './render';
+
+type Panel = null | 'inv' | 'craft' | 'health' | 'map' | 'menu';
+type Loot = null | { kind: 'obj'; id: number } | { kind: 'pile'; id: string };
+interface Hud { hp: number; food: number; water: number; energy: number; stam: number; time: number; zone: string; action: { name: string; p: number } | null; msgs: { text: string; color?: string }[]; hand: string | null; ammo: string | null; bleeding: boolean; wounds: number; zinf: number; sick: number; load: number; sneak: boolean; flash: boolean; hasLight: boolean; sleeping: boolean; dead: boolean; kills: number; days: number; peer: { name: string; hp: number; dist: number; ang: number; dead: boolean } | null; acts: { label: string; key: string }[]; near: number }
+
+export function GameView({ world, net, onSave, onExit, onDead }: { world: World; net: ZNet | null; onSave: (final?: boolean) => void; onExit: () => void; onDead: (p: Player) => void }) {
+  const cv = useRef<HTMLCanvasElement>(null);
+  const R = useMemo(() => new Renderer(world), [world]);
+  const audio = useMemo(() => new ZAudio(), []);
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [loot, setLoot] = useState<Loot>(null);
+  const [tick, setTick] = useState(0);
+  const touch = useRef(typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+  const keys = useRef(new Set<string>());
+  const attackHeld = useRef(false);
+  const runToggle = useRef(false);
+  const deadShown = useRef(false);
+  const refresh = () => setTick((n) => n + 1);
+
+  /* ── ações de contexto ── */
+  const actionsFor = useCallback((p: Player) => {
+    const out: { label: string; key: string }[] = [];
+    const seen = new Set<string>();
+    for (const n of world.nearby(p).slice(0, 4)) {
+      const add = (label: string, key: string) => { if (!seen.has(key) && out.length < 5) { seen.add(key); out.push({ label, key }); } };
+      if (n.kind === 'door') { const d = world.m.doors.get(n.i); if (!d) continue; if (!d.broken && !d.bar) add(d.open ? 'Fechar porta' : d.locked ? 'Porta trancada…' : 'Abrir porta', `door:${n.i}`); if (!d.open && !d.broken && d.bar < 4) add(`Barricar porta (${d.bar}/4)`, `bar:door:${n.i}`); if (d.bar) add('Tirar tábua', `unbar:door:${n.i}`); }
+      if (n.kind === 'win') { const w = world.m.wins.get(n.i); if (!w) continue; if (!w.broken && !w.bar) add('Quebrar vidro', `smash:${n.i}`); if (w.broken && !w.bar) add('Pular janela', `climb:${n.i}`); if (w.bar < 4) add(`Barricar janela (${w.bar}/4)`, `bar:win:${n.i}`); if (w.bar) add('Tirar tábua', `unbar:win:${n.i}`); }
+      if (n.kind === 'water') add('Beber / encher no rio', 'fill:rio');
+      if (n.kind === 'pile') add(n.label === 'Corpo' ? 'Revistar corpo' : 'Ver itens no chão', `pile:${n.id}`);
+      if (n.kind === 'obj') {
+        const o = world.m.objs[n.i];
+        if (o.loot) add(`Abrir ${OBJ_NAMES[o.type]?.toLowerCase() ?? 'móvel'}`, `obj:${n.i}`);
+        if (o.water) add(o.type === 'poco' ? 'Tirar água do poço' : 'Beber / encher água', o.type === 'poco' ? 'fill:poco' : 'fill:torneira');
+        if (o.bed) add('Dormir', 'sleep');
+        if (o.gas) add('Encher galão de gasolina', 'gas');
+      }
+    }
+    return out;
+  }, [world]);
+  const doAct = (key: string) => {
+    const p = world.P; if (!p || p.dead) return;
+    audio.init();
+    const [k, a, b] = key.split(':');
+    if (k === 'door') world.toggleDoor(Number(a));
+    if (k === 'bar') world.barricade(a as 'door' | 'win', Number(b));
+    if (k === 'unbar') world.unbarricade(a as 'door' | 'win', Number(b));
+    if (k === 'smash') world.smashWindow(Number(a));
+    if (k === 'climb') world.climbWindow(Number(a));
+    if (k === 'fill') world.fillWater(a === 'rio' ? 'rio' : 'torneira');
+    if (k === 'sleep') world.sleep();
+    if (k === 'gas') world.fillGas();
+    if (k === 'obj') { setLoot({ kind: 'obj', id: Number(a) }); setPanel('inv'); }
+    if (k === 'pile') { setLoot({ kind: 'pile', id: a }); setPanel('inv'); }
+  };
+
+  useEffect(() => { (window as unknown as { __zed?: World }).__zed = world; }, [world]);
+  /* ── loop ── */
+  useEffect(() => {
+    let raf = 0, last = performance.now(), hudAcc = 0, saveAcc = 0;
+    const loop = () => {
+      const now = performance.now(); const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const p = world.P;
+      // entrada por teclado
+      if (p && !touch.current) {
+        const k = keys.current; let mx = 0, my = 0;
+        if (k.has('w') || k.has('arrowup')) my -= 1; if (k.has('s') || k.has('arrowdown')) my += 1; if (k.has('a') || k.has('arrowleft')) mx -= 1; if (k.has('d') || k.has('arrowright')) mx += 1;
+        world.input.mx = mx; world.input.my = my; world.input.run = k.has('shift');
+      }
+      if (touch.current) world.input.run = runToggle.current;
+      if (attackHeld.current && p && !p.dead) {
+        if (touch.current && p.cd <= 0) { let best: { a: number; d: number } | null = null; for (const z of world.zeds.values()) { const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 2.4 && (!best || d < best.d)) best = { a: Math.atan2(z.y - p.y, z.x - p.x), d }; } if (best) p.dir = best.a; }
+        world.attack();
+      }
+      world.update(dt);
+      net?.tick(dt);
+      // sons
+      if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : 26))); }
+      world.sounds = [];
+      const c = cv.current;
+      if (c) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1); const W = c.clientWidth, H = c.clientHeight;
+        if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+        const g = c.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        R.draw(g, W, H, now / 1000, {});
+      }
+      hudAcc += dt; saveAcc += dt;
+      if (hudAcc > 0.15 && p) {
+        hudAcc = 0;
+        const hand = p.hand >= 0 ? p.inv[p.hand] : null; const hd = hand ? ITEMS[hand.d] : null;
+        const peerId = net?.peer?.id; const q = peerId ? world.players.get(peerId) : null;
+        setHud({
+          hp: p.hp, food: p.food, water: p.water, energy: p.energy, stam: p.stam, time: world.time, zone: world.zone(p), action: p.action ? { name: p.action.name, p: p.action.t / p.action.total } : null,
+          msgs: world.msgs.map((m) => ({ text: m.text, color: m.color })), hand: hd ? `${hd.icon} ${hd.name}` : null, ammo: hd?.cat === 'gun' ? `${hand?.ammo ?? 0}/${hd.mag} · ${world.count(p, hd.ammo!)}` : hd?.dur ? `${Math.max(0, Math.round(((hand?.dur ?? 0) / hd.dur) * 100))}%` : null,
+          bleeding: p.wounds.some((w) => !w.band), wounds: p.wounds.length, zinf: p.zinf, sick: p.sick, load: invWeight(p) / capacity(p), sneak: p.sneak, flash: p.flash, hasLight: p.inv.some((i) => i.d === 'lanterna'), sleeping: p.sleeping, dead: p.dead, kills: p.kills, days: Math.floor((world.time - p.born) / 1440) + 1,
+          peer: q ? { name: q.name, hp: q.hp, dist: Math.hypot(q.x - p.x, q.y - p.y), ang: Math.atan2(q.y - p.y, q.x - p.x), dead: q.dead } : null,
+          acts: actionsFor(p), near: [...world.zeds.values()].filter((z) => Math.hypot(z.x - p.x, z.y - p.y) < 8).length,
+        });
+        if (p.dead && !deadShown.current) { deadShown.current = true; onSave(); setTimeout(() => onDead(p), 2500); }
+        if (p.flash) { const l = p.inv.find((i) => i.d === 'lanterna' && (i.bat ?? 0) > 0); if (l) { l.bat = Math.max(0, (l.bat ?? 0) - 0.15 * 0.15); if (!l.bat) { p.flash = false; world.say('A pilha da lanterna acabou.'); } } }
+      }
+      if (saveAcc > 45) { saveAcc = 0; onSave(); }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); };
+  }, [world, net, R, audio, actionsFor, onSave, onDead]);
+  useEffect(() => () => audio.stop(), [audio]);
+
+  /* ── teclado e mouse ── */
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase(); keys.current.add(k); audio.init();
+      if (['tab', ' '].includes(k)) e.preventDefault();
+      if (k === ' ') world.attack();
+      if (k === 'e' && hud?.acts[0]) doAct(hud.acts[0].key);
+      if (k === 'r') world.reload();
+      if (k === 'f') toggleFlash();
+      if (k === 'c') { const p = world.P; if (p) p.sneak = !p.sneak; }
+      if (k === 'i' || k === 'tab') { setLoot(null); setPanel((x) => (x === 'inv' ? null : 'inv')); }
+      if (k === 'm') setPanel((x) => (x === 'map' ? null : 'map'));
+      if (k === 'escape') setPanel((x) => (x ? null : 'menu'));
+    };
+    const up = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase());
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleFlash = () => { const p = world.P; if (!p) return; let k = p.inv.findIndex((i) => i.d === 'lanterna' && (i.bat ?? 0) > 0); if (k < 0) k = p.inv.findIndex((i) => i.d === 'lanterna'); if (k >= 0) world.use(k); refresh(); };
+  const onMouse = (e: React.PointerEvent) => { if (touch.current || e.pointerType === 'touch') return; const c = cv.current!; const r = c.getBoundingClientRect(); world.input.aim = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
+
+  /* ── joystick ── */
+  const joy = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const jStart = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); return; } touch.current = true; audio.init(); world.input.aim = null; joy.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); (e.target as Element).setPointerCapture(e.pointerId); };
+  const jMove = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') return onMouse(e); const j = joy.current; if (!j || j.id !== e.pointerId) return; let dx = e.clientX - j.x, dy = e.clientY - j.y; const d = Math.hypot(dx, dy); const max = 55; if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; } world.input.mx = dx / max; world.input.my = dy / max; setStick({ x: j.x, y: j.y, dx, dy }); };
+  const jEnd = () => { joy.current = null; world.input.mx = 0; world.input.my = 0; setStick(null); };
+
+  const p = world.P;
+  const ui = (
+    <div className="fixed inset-0 z-[200] select-none overflow-hidden bg-black text-white" style={{ touchAction: 'none' }}>
+      <canvas ref={cv} className="absolute inset-0 h-full w-full" style={{ filter: 'saturate(0.72) contrast(1.06)' }} onPointerMove={onMouse} onPointerDown={(e) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); } }} />
+      {/* toque: metade esquerda = joystick */}
+      <div className="absolute bottom-0 left-0 top-[18%] w-1/2" onPointerDown={jStart} onPointerMove={jMove} onPointerUp={jEnd} onPointerCancel={jEnd} />
+      {stick && <div className="pointer-events-none absolute" style={{ left: stick.x - 60, top: stick.y - 60 }}><div className="h-[120px] w-[120px] rounded-full border border-white/20 bg-white/5" /><div className="absolute h-14 w-14 rounded-full bg-white/25" style={{ left: 33 + stick.dx, top: 33 + stick.dy }} /></div>}
+
+      {hud && (
+        <>
+          {/* topo: hora, dia, lugar */}
+          <div className="pointer-events-none absolute left-3 top-[max(12px,env(safe-area-inset-top))] text-shadow">
+            <p className="text-[12px] font-bold uppercase tracking-[0.2em] text-white/60">Dia {dayOf(hud.time)} · {clock(hud.time)} {lightLevel(hud.time) < 0.5 ? '🌙' : '☀️'}</p>
+            <p className="text-[15px] font-bold">{hud.zone}</p>
+            {hud.peer && <p className="mt-1 text-[12px] text-white/70"><span style={{ display: 'inline-block', transform: `rotate(${hud.peer.ang}rad)` }}>➤</span> {hud.peer.name} · {hud.peer.dead ? 'morto' : `${Math.round(hud.peer.dist)}m · ${Math.round(hud.peer.hp)}%`}</p>}
+          </div>
+          {/* status */}
+          <div className="absolute right-3 top-[max(12px,env(safe-area-inset-top))] flex flex-col items-end gap-1.5">
+            <div className="flex gap-1.5">
+              <button onClick={() => setPanel('map')} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[17px] ring-1 ring-white/10">🗺️</button>
+              <button onClick={() => setPanel('menu')} className="grid h-10 w-10 place-items-center rounded-full bg-black/50 text-[17px] ring-1 ring-white/10">⏸</button>
+            </div>
+            <Bar v={hud.hp} c="#dc2626" label="❤" />
+            <Bar v={hud.stam} c="#e5e7eb" label="⚡" />
+            <div className="flex max-w-[200px] flex-wrap justify-end gap-1">
+              {hud.food < 35 && <Mood t={hud.food < 12 ? 'Faminto' : 'Com fome'} e="🍖" bad={hud.food < 12} />}
+              {hud.water < 35 && <Mood t={hud.water < 12 ? 'Desidratado' : 'Com sede'} e="💧" bad={hud.water < 12} />}
+              {hud.energy < 30 && <Mood t={hud.energy < 10 ? 'Exausto' : 'Cansado'} e="😩" bad={hud.energy < 10} />}
+              {hud.bleeding && <Mood t="Sangrando" e="🩸" bad />}
+              {hud.wounds > 0 && !hud.bleeding && <Mood t="Ferido" e="🩹" />}
+              {hud.zinf > 12 && <Mood t="Febre" e="🤒" bad />}
+              {hud.sick > 30 && <Mood t="Enjoado" e="🤢" />}
+              {hud.load > 1 && <Mood t="Sobrecarregado" e="🎒" bad={hud.load > 1.4} />}
+              {hud.sneak && <Mood t="Agachado" e="🥷" />}
+              {hud.near >= 5 && <Mood t="Em pânico" e="😱" bad />}
+            </div>
+          </div>
+          {/* mensagens */}
+          <div className="pointer-events-none absolute left-1/2 top-[18%] w-[88%] max-w-md -translate-x-1/2 space-y-1 text-center">
+            {hud.msgs.map((m, i) => <p key={i} className="text-shadow text-[14px] font-semibold" style={{ color: m.color ?? '#e5e7eb' }}>{m.text}</p>)}
+          </div>
+          {hud.action && <div className="pointer-events-none absolute left-1/2 top-[58%] w-56 -translate-x-1/2 text-center"><p className="text-shadow text-[13px] font-semibold">{hud.action.name}</p><div className="mt-1 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full bg-amber-400" style={{ width: `${Math.min(100, hud.action.p * 100)}%` }} /></div></div>}
+          {hud.sleeping && <div className="absolute inset-0 grid place-items-center bg-black/70"><div className="text-center"><p className="text-[26px] font-bold">Dormindo… 💤</p><p className="mt-1 text-white/60">Energia {Math.round(hud.energy)}%</p><button onClick={() => { const q = world.P; if (q) q.sleeping = false; }} className="mt-4 rounded-full bg-white/15 px-6 py-2.5 font-semibold">Acordar</button></div></div>}
+          {hud.dead && <div className="absolute inset-0 grid place-items-center bg-[#2a0000]/80"><div className="text-center"><p className="text-[40px] font-black tracking-tight text-red-500">VOCÊ MORREU</p><p className="mt-2 text-white/70">Sobreviveu {hud.days} {hud.days === 1 ? 'dia' : 'dias'} · {hud.kills} zumbis abatidos</p><p className="mt-1 text-[13px] text-white/40">…e agora vaga pela cidade como um deles.</p></div></div>}
+
+          {/* inferior esquerdo: arma */}
+          <div className="pointer-events-none absolute bottom-[max(14px,env(safe-area-inset-bottom))] left-3">
+            {hud.hand ? <p className="text-shadow text-[13px] font-semibold">{hud.hand}{hud.ammo ? <span className="text-white/60"> · {hud.ammo}</span> : null}</p> : <p className="text-shadow text-[12px] text-white/50">Mãos livres</p>}
+            {touch.current && !stick && <p className="text-[11px] text-white/35">Arraste aqui para andar</p>}
+          </div>
+
+          {/* inferior direito: botões */}
+          <div className="absolute bottom-[max(14px,env(safe-area-inset-bottom))] right-3 flex flex-col items-end gap-2">
+            <div className="flex max-w-[230px] flex-col items-end gap-1.5">
+              {hud.acts.map((a) => <button key={a.key} onClick={() => doAct(a.key)} className="rounded-full bg-black/60 px-3.5 py-2 text-[13px] font-semibold ring-1 ring-amber-400/40 active:bg-amber-500 active:text-black">{a.label}</button>)}
+            </div>
+            <div className="flex items-end gap-2">
+              <div className="flex flex-col gap-2">
+                {hud.hasLight && <Btn on={hud.flash} onClick={toggleFlash}>🔦</Btn>}
+                {hud.ammo?.includes('/') && <Btn onClick={() => world.reload()}>🔄</Btn>}
+                <Btn on={hud.sneak} onClick={() => { const q = world.P; if (q) { q.sneak = !q.sneak; runToggle.current = false; } refresh(); }}>🥷</Btn>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Btn onClick={() => { setLoot(null); setPanel('inv'); }}>🎒</Btn>
+                <Btn on={runToggle.current} onClick={() => { runToggle.current = !runToggle.current; const q = world.P; if (q) q.sneak = false; refresh(); }}>🏃</Btn>
+              </div>
+              <button onPointerDown={(e) => { e.preventDefault(); audio.init(); attackHeld.current = true; }} onPointerUp={() => (attackHeld.current = false)} onPointerLeave={() => (attackHeld.current = false)} onPointerCancel={() => (attackHeld.current = false)} className="grid h-[84px] w-[84px] place-items-center rounded-full bg-red-700/80 text-[30px] ring-2 ring-red-300/30 active:scale-95">⚔️</button>
+            </div>
+          </div>
+        </>
+      )}
+
+      <AnimatePresence>
+        {panel && p && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-10 bg-black/75 backdrop-blur-[2px]" onClick={() => { setPanel(null); setLoot(null); }}>
+            <motion.div initial={{ y: 30 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()} className="absolute inset-x-0 bottom-0 top-[max(16px,env(safe-area-inset-top))] mx-auto flex max-w-3xl flex-col rounded-t-[26px] bg-[#121311] ring-1 ring-white/10 sm:inset-y-6 sm:rounded-[26px]">
+              <div className="flex gap-1 overflow-x-auto border-b border-white/10 px-3 py-2.5 no-scrollbar">
+                {([['inv', '🎒 Itens'], ['craft', '🔨 Criar'], ['health', '❤️ Saúde'], ['map', '🗺️ Mapa'], ['menu', '⏸ Menu']] as const).map(([k, l]) => <button key={k} onClick={() => setPanel(k)} className={cn('shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-semibold', panel === k ? 'bg-amber-500 text-black' : 'bg-white/10')}>{l}</button>)}
+                <button onClick={() => { setPanel(null); setLoot(null); }} className="ml-auto shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-[13px]">✕</button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                {panel === 'inv' && <Inventory world={world} p={p} loot={loot} setLoot={setLoot} refresh={refresh} tick={tick} />}
+                {panel === 'craft' && <Craft world={world} p={p} refresh={refresh} close={() => setPanel(null)} />}
+                {panel === 'health' && <Health world={world} p={p} refresh={refresh} close={() => setPanel(null)} />}
+                {panel === 'map' && <MapView world={world} R={R} />}
+                {panel === 'menu' && (
+                  <div className="space-y-2">
+                    <p className="text-[22px] font-bold">Pausa</p>
+                    {net && <p className="text-[13px] text-white/60">{net.peer ? `Jogando com ${net.peer.name} · você é ${net.role === 'host' ? 'o anfitrião' : 'convidado'}` : 'Esperando seu par entrar… (o jogo continua rodando)'}</p>}
+                    <p className="text-[13px] text-white/60">{world.role === 'solo' ? 'Solo: o jogo fica parado enquanto você não está jogando.' : 'Co-op: o mundo só anda quando alguém está jogando.'}</p>
+                    <button onClick={() => { audio.on = !audio.on; refresh(); }} className="w-full rounded-2xl bg-white/10 py-3 text-[15px] font-semibold">Som: {audio.on ? 'ligado' : 'desligado'}</button>
+                    <button onClick={() => { onSave(true); onExit(); }} className="w-full rounded-2xl bg-amber-500 py-3 text-[15px] font-bold text-black">Salvar e sair</button>
+                    <div className="mt-4 rounded-2xl bg-white/[0.05] p-3 text-[12.5px] leading-relaxed text-white/60">
+                      <p className="font-bold text-white/80">Como jogar</p>
+                      <p>No celular: arraste à esquerda para andar; ⚔️ ataca (segure para continuar); 🏃 corre; 🥷 agacha (mais silencioso); os botões dourados mostram o que dá para fazer perto de você.</p>
+                      <p className="mt-1">No teclado: WASD anda, Shift corre, mouse mira, clique/Espaço ataca, E interage, R recarrega, F lanterna, C agacha, I itens, M mapa.</p>
+                      <p className="mt-1">Barulho atrai zumbis (tiros muito!). Barrique portas e janelas com martelo, tábuas e pregos. Mordida é fatal; arranhões e cortes podem infectar. Sem energia e água depois de alguns dias.</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+  return typeof document === 'undefined' ? null : createPortal(ui, document.body);
+}
+
+const Bar = ({ v, c, label }: { v: number; c: string; label: string }) => (
+  <div className="flex items-center gap-1.5"><span className="text-[11px]">{label}</span><div className="h-2 w-28 overflow-hidden rounded-full bg-black/50 ring-1 ring-white/10"><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: c }} /></div></div>
+);
+const Mood = ({ t, e, bad }: { t: string; e: string; bad?: boolean }) => <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1', bad ? 'bg-red-900/70 ring-red-400/40' : 'bg-black/55 ring-white/15')}>{e} {t}</span>;
+const Btn = ({ children, onClick, on }: { children: React.ReactNode; onClick: () => void; on?: boolean }) => <button onClick={onClick} className={cn('grid h-12 w-12 place-items-center rounded-full text-[20px] ring-1 active:scale-95', on ? 'bg-amber-500 ring-amber-200/50' : 'bg-black/55 ring-white/15')}>{children}</button>;
+
+/* ═════ Inventário e saque ═════ */
+function itemLabel(it: Item, world: World) {
+  const d = ITEMS[it.d]; if (!d) return it.d;
+  let s = d.name;
+  if (d.stack && it.q > 1) s += ` ×${it.q}`;
+  if (d.cat === 'gun') s += ` (${it.ammo ?? 0}/${d.mag})`;
+  if (d.dur && it.dur !== undefined) s += ` · ${Math.max(0, Math.round((it.dur / d.dur) * 100))}%`;
+  if (d.uses && !d.stack && it.q > 1) s += ` · ${it.q} usos`;
+  if (d.battery !== undefined) s += ` · ${Math.round(it.bat ?? 0)}%`;
+  if (d.spoil && it.born !== undefined && (world.time - it.born) / 1440 > d.spoil) s += ' · estragado';
+  return s;
+}
+function Inventory({ world, p, loot, setLoot, refresh, tick }: { world: World; p: Player; loot: Loot; setLoot: (l: Loot) => void; refresh: () => void; tick: number }) {
+  const [sel, setSel] = useState<number | null>(null);
+  void tick;
+  const contItems: Item[] | null = loot ? (loot.kind === 'obj' ? world.contents(loot.id) : world.piles.get(loot.id)?.items ?? []) : null;
+  const contName = loot ? (loot.kind === 'obj' ? OBJ_NAMES[world.m.objs[loot.id]?.type] ?? 'Móvel' : world.piles.get(loot.id)?.corpse ? 'Corpo' : 'Chão') : '';
+  const setCont = (items: Item[]) => { if (!loot) return; if (loot.kind === 'obj') world.setContents(loot.id, items); else { const pl = world.piles.get(loot.id); if (pl) world.setPile({ ...pl, items }); } refresh(); };
+  const take = (k: number) => { if (!contItems) return; const it = contItems[k]; world.addToInv(p, it); const next = contItems.filter((_, i) => i !== k); setCont(next); };
+  const takeAll = () => { if (!contItems) return; contItems.forEach((it) => world.addToInv(p, it)); setCont([]); };
+  const put = (k: number) => { const it = p.inv[k]; if (!it || !contItems) return; const n = { ...it }; world.takeFromInv(p, k, ITEMS[it.d]?.stack ? it.q : 1); setCont([...contItems, n]); setSel(null); };
+  const w = invWeight(p), cap = capacity(p);
+  const act = (k: number) => {
+    const it = p.inv[k]; const d = ITEMS[it.d];
+    const list: [string, () => void][] = [];
+    if (d.cat === 'food') list.push(['Comer', () => world.use(k)]);
+    if (d.cat === 'drink') list.push(['Beber', () => world.use(k)]);
+    if (d.cat === 'med') list.push(['Usar', () => world.use(k)]);
+    if (d.cat === 'melee' || d.cat === 'gun' || it.d === 'molotov' || it.d === 'pedra') list.push([p.hand === k ? 'Guardar' : 'Empunhar', () => world.use(k)]);
+    if (d.cat === 'bag') list.push([p.bag === k ? 'Tirar das costas' : 'Pôr nas costas', () => world.use(k)]);
+    if (d.cat === 'wear') list.push([p.wear.includes(k) ? 'Tirar' : 'Vestir', () => world.use(k)]);
+    if (d.cat === 'light') list.push([p.flash ? 'Desligar' : 'Ligar', () => world.use(k)]);
+    if (it.d === 'livro' || it.d === 'radio') list.push([it.d === 'livro' ? 'Ler' : 'Sintonizar', () => world.use(k)]);
+    if (d.cat === 'gun') list.push(['Recarregar', () => { p.hand = k; world.reload(); }]);
+    if (contItems) list.push([`Pôr em: ${contName}`, () => put(k)]);
+    list.push(['Largar no chão', () => world.drop(p, k)]);
+    return list;
+  };
+  return (
+    <div className={cn('grid gap-3', contItems ? 'sm:grid-cols-2' : '')}>
+      <div>
+        <div className="mb-2 flex items-baseline justify-between"><p className="text-[16px] font-bold">{p.name}</p><p className={cn('text-[12px]', w > cap ? 'text-red-400' : 'text-white/50')}>{w.toFixed(1)} / {cap.toFixed(0)} kg</p></div>
+        {p.inv.length === 0 && <p className="text-[13px] text-white/40">Nada com você.</p>}
+        {p.inv.map((it, k) => (
+          <div key={k}>
+            <button onClick={() => setSel(sel === k ? null : k)} className={cn('flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left', sel === k ? 'bg-white/10' : 'hover:bg-white/5')}>
+              <span className="text-[18px]">{ITEMS[it.d]?.icon}</span>
+              <span className="min-w-0 flex-1 truncate text-[14px]">{itemLabel(it, world)}</span>
+              {p.hand === k && <span className="rounded-full bg-amber-500/20 px-2 text-[10.5px] text-amber-300">na mão</span>}
+              {p.bag === k && <span className="rounded-full bg-sky-500/20 px-2 text-[10.5px] text-sky-300">nas costas</span>}
+              {p.wear.includes(k) && <span className="rounded-full bg-emerald-500/20 px-2 text-[10.5px] text-emerald-300">vestido</span>}
+            </button>
+            {sel === k && (
+              <div className="mb-1 ml-8 flex flex-wrap gap-1.5 pb-1">
+                {ITEMS[it.d]?.desc && <p className="w-full text-[12px] text-white/50">{ITEMS[it.d].desc}</p>}
+                {act(k).map(([l, f]) => <button key={l} onClick={() => { f(); setSel(null); refresh(); }} className="rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold">{l}</button>)}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {contItems && (
+        <div className="rounded-2xl bg-white/[0.04] p-2">
+          <div className="mb-2 flex items-center justify-between px-1"><p className="text-[16px] font-bold">{contName}</p>{contItems.length > 0 && <button onClick={takeAll} className="rounded-full bg-amber-500 px-3 py-1 text-[12.5px] font-bold text-black">Pegar tudo</button>}</div>
+          {contItems.length === 0 && <p className="px-1 text-[13px] text-white/40">Vazio.</p>}
+          {contItems.map((it, k) => (
+            <button key={k} onClick={() => take(k)} className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-white/5">
+              <span className="text-[18px]">{ITEMS[it.d]?.icon}</span><span className="min-w-0 flex-1 truncate text-[14px]">{itemLabel(it, world)}</span><span className="text-[11.5px] text-amber-300">pegar</span>
+            </button>
+          ))}
+          <button onClick={() => setLoot(null)} className="mt-2 w-full text-[12px] text-white/40">Fechar</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Craft({ world, p, refresh, close }: { world: World; p: Player; refresh: () => void; close: () => void }) {
+  return (
+    <div className="space-y-2">
+      {RECIPES.map((r) => {
+        const why = world.canCraft(p, r);
+        return (
+          <div key={r.id} className="rounded-2xl bg-white/[0.05] p-3">
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1"><p className="text-[15px] font-bold">{r.out[0] ? ITEMS[r.out[0]]?.icon : '🔥'} {r.name}</p><p className="text-[12px] text-white/55">{r.desc}</p>
+                <p className="mt-1 text-[11.5px] text-white/45">{[...r.needs.map(([d, n]) => `${n}× ${ITEMS[d].name}`), ...(r.tools ?? []).map((t) => t.split('|').map((x) => ITEMS[x].name).join('/')), r.fire ? 'fogo' : ''].filter(Boolean).join(' · ')}</p>
+                {why && <p className="mt-1 text-[11.5px] text-red-300">{why}</p>}
+              </div>
+              <button disabled={!!why} onClick={() => { world.craft(r.id); refresh(); close(); }} className="rounded-full bg-amber-500 px-3.5 py-1.5 text-[13px] font-bold text-black disabled:opacity-30">Fazer</button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Health({ world, p, refresh, close }: { world: World; p: Player; refresh: () => void; close: () => void }) {
+  const meds = p.inv.map((it, k) => [it, k] as const).filter(([it]) => ITEMS[it.d]?.cat === 'med');
+  const prof = PROFS.find((x) => x.id === p.prof);
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2 text-[13px] sm:grid-cols-4">
+        {[['Vida', p.hp], ['Fome', 100 - p.food], ['Sede', 100 - p.water], ['Cansaço', 100 - p.energy]].map(([l, v]) => <div key={l as string} className="rounded-2xl bg-white/[0.05] p-2.5"><p className="text-white/50">{l}</p><p className="text-[18px] font-bold">{Math.round(v as number)}%</p></div>)}
+      </div>
+      <div className="rounded-2xl bg-white/[0.05] p-3">
+        <p className="text-[15px] font-bold">Ferimentos</p>
+        {p.wounds.length === 0 ? <p className="text-[13px] text-white/50">Nenhum. Continue assim.</p> : p.wounds.map((w, i) => (
+          <p key={i} className="mt-1 text-[13.5px]">{w.kind === 'bite' ? '🦷 Mordida' : w.kind === 'cut' ? '🔪 Corte profundo' : '〰️ Arranhão'} · {w.band ? (w.dirty > 14 ? 'bandagem suja' : 'enfaixado') : <span className="text-red-400">sangrando</span>}{w.clean ? ' · desinfetado' : ''}{w.inf ? <span className="text-orange-400"> · infeccionado</span> : ''}</p>
+        ))}
+        {p.zinf > 12 && <p className="mt-2 text-[13px] text-red-400">Você está com febre forte. Algo está muito errado…</p>}
+        {meds.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{meds.map(([it, k]) => <button key={k} onClick={() => { world.use(k); refresh(); close(); }} className="rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold">{ITEMS[it.d].icon} {ITEMS[it.d].name}</button>)}</div>}
+      </div>
+      <div className="rounded-2xl bg-white/[0.05] p-3">
+        <p className="text-[15px] font-bold">{p.name} · {prof?.emoji} {prof?.name}</p>
+        <p className="text-[12.5px] text-white/50">Sobrevivendo há {Math.floor((world.time - p.born) / 1440) + 1} dias · {p.kills} zumbis abatidos · proteção {Math.round(armorOf(p) * 100)}%</p>
+        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
+          {(Object.keys(SKILL_NAMES) as (keyof typeof SKILL_NAMES)[]).map((k) => <div key={k} className="flex items-center justify-between text-[12.5px]"><span className="text-white/70">{SKILL_NAMES[k]}</span><span className="font-mono text-amber-300">{'■'.repeat(p.skills[k])}{'□'.repeat(Math.max(0, 5 - p.skills[k]))}</span></div>)}
+        </div>
+        {p.traits.length > 0 && <p className="mt-2 text-[12px] text-white/45">Traços: {p.traits.join(', ')}</p>}
+      </div>
+      <div className="rounded-2xl bg-white/[0.05] p-3 text-[12.5px] text-white/55">
+        <p className="mb-1 font-bold text-white/80">Os mortos</p>
+        {(Object.entries(ZTYPES)).map(([k, z]) => <p key={k}>• <b className="text-white/75">{z.name}</b>{k === 'runner' ? ': corre. Mais comum à noite.' : k === 'crawler' ? ': sem pernas, rasteja. Cuidado onde pisa.' : k === 'bloated' ? ': inchado e resistente. Mire na cabeça.' : k === 'armored' ? ': era policial ou soldado; o colete segura pancada. Tiro resolve.' : ': lento, mas nunca para. Em bando é a morte.'}</p>)}
+      </div>
+    </div>
+  );
+}
+
+function MapView({ world, R }: { world: World; R: Renderer }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const hasMap = world.P?.inv.some((i) => i.d === 'mapa');
+  useEffect(() => {
+    const c = ref.current; if (!c) return; const g = c.getContext('2d')!;
+    c.width = MW * 3; c.height = MH * 3; g.imageSmoothingEnabled = false;
+    g.drawImage(R.miniMap(), 0, 0, MW * 3, MH * 3);
+    if (!hasMap) { // névoa no que não foi explorado
+      const img = g.getImageData(0, 0, MW * 3, MH * 3);
+      for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (!R.explored[idx(x, y)]) for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const o = ((y * 3 + j) * MW * 3 + x * 3 + i) * 4; img.data[o] *= 0.12; img.data[o + 1] *= 0.12; img.data[o + 2] *= 0.12; }
+      g.putImageData(img, 0, 0);
+    }
+    g.font = 'bold 11px system-ui'; g.textAlign = 'center';
+    for (const z of world.m.zones) { if (!hasMap && !R.explored[idx(Math.floor(z.x + z.w / 2), Math.floor(z.y + z.h / 2))]) continue; g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillText(z.name, (z.x + z.w / 2) * 3 + 1, (z.y + z.h / 2) * 3 + 1); g.fillStyle = '#f5e6c8'; g.fillText(z.name, (z.x + z.w / 2) * 3, (z.y + z.h / 2) * 3); }
+    for (const b of world.m.buildings) if (b.kind !== 'casa' && (hasMap || R.explored[idx(b.x, b.y)])) { g.fillStyle = 'rgba(245,230,200,0.85)'; g.font = '9px system-ui'; g.fillText(b.name, (b.x + b.w / 2) * 3, (b.y + b.h / 2) * 3); }
+    for (const q of world.players.values()) { g.fillStyle = q.id === world.me ? '#fbbf24' : '#60a5fa'; g.beginPath(); g.arc(q.x * 3, q.y * 3, 6, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke(); }
+  }, [world, R, hasMap]);
+  return (
+    <div>
+      <p className="mb-2 text-[13px] text-white/55">{hasMap ? 'Mapa completo da região.' : 'Você só vê o que já explorou. Ache um mapa (posto, cômodas) para ver tudo.'}</p>
+      <div className="overflow-auto rounded-2xl ring-1 ring-white/10"><canvas ref={ref} style={{ width: MW * 3, height: MH * 3, imageRendering: 'pixelated' }} /></div>
+      <p className="mt-2 text-[11.5px] text-white/40">🟡 você · 🔵 seu par</p>
+    </div>
+  );
+}
+export { T, TS };

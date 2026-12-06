@@ -22,9 +22,11 @@ const Termo = dynamic(() => import('./board/Solo').then((m) => m.Termo), { ssr: 
 const Forca = dynamic(() => import('./board/Solo').then((m) => m.Forca), { ssr: false });
 const Sudoku = dynamic(() => import('./board/Solo').then((m) => m.Sudoku), { ssr: false });
 const Naval = dynamic(() => import('./board/Solo').then((m) => m.Naval), { ssr: false });
+const TerraMorta = dynamic(() => import('./zed/TerraMorta').then((m) => m.TerraMorta), { ssr: false });
 
-type G = 'menu' | 'know' | 'quiz' | 'memory' | 'run' | 'ludo' | 'domino' | 'chess' | 'damas' | 'termo' | 'forca' | 'sudoku' | 'naval';
+type G = 'menu' | 'know' | 'quiz' | 'memory' | 'run' | 'ludo' | 'domino' | 'chess' | 'damas' | 'termo' | 'forca' | 'sudoku' | 'naval' | 'zed';
 const GAMES = [
+  { id: 'zed', emoji: '🧟', t: 'Terra Morta', h: 'Sobrevivência zumbi a dois, em tempo real' },
   { id: 'ludo', emoji: '🎲', t: 'Ludo', h: 'Online, computador ou no mesmo celular' },
   { id: 'domino', emoji: '🁫', t: 'Dominó', h: 'A dois ou em duplas, até 6 pontos' },
   { id: 'chess', emoji: '♟️', t: 'Xadrez', h: 'Com relógio, dica e 4 níveis' },
@@ -69,6 +71,7 @@ export function GamesTool() {
         {g === 'forca' && <Forca />}
         {g === 'sudoku' && <Sudoku />}
         {g === 'naval' && <Naval />}
+        {g === 'zed' && <TerraMorta />}
       </div>
     );
   return (

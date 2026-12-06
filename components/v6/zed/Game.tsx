@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ITEMS, PROFS, RECIPES, ZTYPES } from '@/lib/zed/data';
 import { idx, MH, MW, T, TS } from '@/lib/zed/map';
+import { BUILDS, buildWhy, canPlace, CHAPTERS, ENDINGS, storyAct, storyActions, talk, talkAct } from '@/lib/zed/people';
 import { armorOf, capacity, clock, dayOf, invWeight, lightLevel, OBJ_NAMES, SKILL_NAMES, World, type Item, type Player } from '@/lib/zed/sim';
 import { cn } from '@/lib/utils';
 import { ZAudio } from './audio';
@@ -13,9 +14,9 @@ import { Renderer } from './render';
 import { loadZedAssets } from './r3d/assets';
 import type { View3D } from './r3d/view';
 
-type Panel = null | 'inv' | 'craft' | 'health' | 'map' | 'menu';
+type Panel = null | 'inv' | 'craft' | 'health' | 'map' | 'menu' | 'talk' | 'build' | 'group' | 'story';
 type Loot = null | { kind: 'obj'; id: number } | { kind: 'pile'; id: string };
-interface Hud { hp: number; food: number; water: number; energy: number; stam: number; time: number; zone: string; action: { name: string; p: number } | null; msgs: { text: string; color?: string }[]; hand: string | null; ammo: string | null; bleeding: boolean; wounds: number; zinf: number; sick: number; load: number; sneak: boolean; flash: boolean; hasLight: boolean; sleeping: boolean; dead: boolean; kills: number; days: number; peer: { name: string; hp: number; dist: number; ang: number; dead: boolean } | null; acts: { label: string; key: string }[]; near: number }
+interface Hud { hp: number; food: number; water: number; energy: number; stam: number; time: number; zone: string; action: { name: string; p: number } | null; msgs: { text: string; color?: string }[]; hand: string | null; ammo: string | null; bleeding: boolean; wounds: number; zinf: number; sick: number; load: number; sneak: boolean; flash: boolean; hasLight: boolean; sleeping: boolean; dead: boolean; kills: number; days: number; peer: { name: string; hp: number; dist: number; ang: number; dead: boolean } | null; acts: { label: string; key: string }[]; near: number; goal: { text: string; dist: number | null; ang: number } | null }
 
 export function GameView({ world, net, onSave, onExit, onDead }: { world: World; net: ZNet | null; onSave: (final?: boolean) => void; onExit: () => void; onDead: (p: Player) => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
@@ -55,6 +56,13 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
   const [panel, setPanel] = useState<Panel>(null);
   const [loot, setLoot] = useState<Loot>(null);
   const [tick, setTick] = useState(0);
+  const [talkId, setTalkId] = useState<string | null>(null);
+  const [talkReply, setTalkReply] = useState('');
+  const [placing, setPlacing] = useState<string | null>(null);
+  const placingRef = useRef<string | null>(null); placingRef.current = placing;
+  const [storySeen, setStorySeen] = useState(-1);
+  const storySeenRef = useRef(-1); storySeenRef.current = storySeen;
+  const autoRun = useRef(false);
   const touch = useRef(typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
   const keys = useRef(new Set<string>());
   const attackHeld = useRef(false);
@@ -71,16 +79,21 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
       if (n.kind === 'door') { const d = world.m.doors.get(n.i); if (!d) continue; if (!d.broken && !d.bar) add(d.open ? 'Fechar porta' : d.locked ? 'Porta trancada…' : 'Abrir porta', `door:${n.i}`); if (!d.open && !d.broken && d.bar < 4) add(`Barricar porta (${d.bar}/4)`, `bar:door:${n.i}`); if (d.bar) add('Tirar tábua', `unbar:door:${n.i}`); }
       if (n.kind === 'win') { const w = world.m.wins.get(n.i); if (!w) continue; if (!w.broken && !w.bar) add('Quebrar vidro', `smash:${n.i}`); if (w.broken && !w.bar) add('Pular janela', `climb:${n.i}`); if (w.bar < 4) add(`Barricar janela (${w.bar}/4)`, `bar:win:${n.i}`); if (w.bar) add('Tirar tábua', `unbar:win:${n.i}`); }
       if (n.kind === 'water') add('Beber / encher no rio', 'fill:rio');
+      if (n.kind === 'npc' && n.id) { const q = world.npcs.get(n.id); if (q) add(`💬 Falar com ${q.name}`, `talk:${n.id}`); }
+      if (n.kind === 'wall') add('🔨 Desmontar muro', `unbuild:${n.i}`);
       if (n.kind === 'pile') add(n.label === 'Corpo' ? 'Revistar corpo' : 'Ver itens no chão', `pile:${n.id}`);
       if (n.kind === 'obj') {
         const o = world.m.objs[n.i];
         if (o.loot) add(`Abrir ${OBJ_NAMES[o.type]?.toLowerCase() ?? 'móvel'}`, `obj:${n.i}`);
-        if (o.water) add(o.type === 'poco' ? 'Tirar água do poço' : 'Beber / encher água', o.type === 'poco' ? 'fill:poco' : 'fill:torneira');
+        if (o.water) add(o.type === 'poco' || o.type === 'coletor' ? 'Tirar água' : 'Beber / encher água', o.type === 'poco' || o.type === 'coletor' ? 'fill:poco' : 'fill:torneira');
+        if (o.type === 'horta') add((o.grow ?? 0) > 0 ? (world.time - (o.grow ?? 0) >= 1440 ? '🌽 Colher horta' : '🌱 Ver horta') : '🌱 Plantar sementes', `harvest:${n.i}`);
+        if (o.built) add('🔨 Desmontar', `unbuild:${o.y * 224 + o.x}`);
         if (o.bed) add('Dormir', 'sleep');
         if (o.gas) add('Encher galão de gasolina', 'gas');
       }
     }
-    return out;
+    for (const a of storyActions(world, p)) out.unshift(a);
+    return out.slice(0, 6);
   }, [world]);
   const doAct = (key: string) => {
     const p = world.P; if (!p || p.dead) return;
@@ -91,10 +104,14 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
     if (k === 'unbar') world.unbarricade(a as 'door' | 'win', Number(b));
     if (k === 'smash') world.smashWindow(Number(a));
     if (k === 'climb') world.climbWindow(Number(a));
-    if (k === 'fill') world.fillWater(a === 'rio' ? 'rio' : 'torneira');
+    if (k === 'fill') world.fillWater(a === 'rio' ? 'rio' : a === 'poco' ? 'poco' : 'torneira');
+    if (k === 'talk') { setTalkId(a); setTalkReply(''); setPanel('talk'); }
+    if (k === 'unbuild') world.unbuild(Number(a));
+    if (k === 'harvest') world.harvest(Number(a));
+    if (k === 'story') { storyAct(world, a); refresh(); }
     if (k === 'sleep') world.sleep();
     if (k === 'gas') world.fillGas();
-    if (k === 'obj') { setLoot({ kind: 'obj', id: Number(a) }); setPanel('inv'); }
+    if (k === 'obj') { world.openObj(Number(a)); setLoot({ kind: 'obj', id: Number(a) }); setPanel('inv'); }
     if (k === 'pile') { setLoot({ kind: 'pile', id: a }); setPanel('inv'); }
   };
 
@@ -111,12 +128,13 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
         if (k.has('w') || k.has('arrowup')) my -= 1; if (k.has('s') || k.has('arrowdown')) my += 1; if (k.has('a') || k.has('arrowleft')) mx -= 1; if (k.has('d') || k.has('arrowright')) mx += 1;
         const wv = toWorld(mx, my); world.input.mx = wv.x; world.input.my = wv.y; world.input.run = k.has('shift');
       }
-      if (touch.current) world.input.run = runToggle.current;
+      if (touch.current) world.input.run = runToggle.current || autoRun.current;
       if (attackHeld.current && p && !p.dead) {
         if (touch.current && p.cd <= 0) { let best: { a: number; d: number } | null = null; for (const z of world.zeds.values()) { const d = Math.hypot(z.x - p.x, z.y - p.y); if (d < 2.4 && (!best || d < best.d)) best = { a: Math.atan2(z.y - p.y, z.x - p.x), d }; } if (best) p.dir = best.a; }
         world.attack();
       }
-      if (load3 === 'ok' || load3 === 'fail') world.update(dt);
+      const storyOpen = storySeenRef.current !== world.story.show && ((world.story.show >= 0 && world.story.show < CHAPTERS.length) || (world.story.show === 99 && !!world.story.ended));
+      if ((load3 === 'ok' || load3 === 'fail') && !(storyOpen && world.role === 'solo')) world.update(dt);
       net?.tick(dt);
       // sons
       if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : 26))); }
@@ -126,6 +144,8 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
         const W = c3.clientWidth, H = c3.clientHeight;
         if (v.renderer.domElement.width !== Math.round(W * v.renderer.getPixelRatio())) v.resize(W, H);
         v.shiftPx = panel && panel !== 'menu' && W > H ? Math.min(W * (loot ? 0.37 : 0.27), loot ? 360 : 235) : 0;
+        { const me = world.P; const b = placingRef.current; if (me && b) { const gx = Math.floor(me.x + Math.cos(me.dir) * 1.3), gy = Math.floor(me.y + Math.sin(me.dir) * 1.3); v.ghost = { x: gx, y: gy, ok: canPlace(world, gx, gy) }; } else v.ghost = null; }
+        { const ch = CHAPTERS[world.story.ch]; const g = ch?.goals.find((q) => !world.story.goals[q.id] && q.where); v.marker = world.story.ended ? null : g?.where?.(world) ?? null; }
         v.frame(dt);
       } else if (c && load3 === 'fail') {
         const dpr = Math.min(2, window.devicePixelRatio || 1); const W = c.clientWidth, H = c.clientHeight;
@@ -143,6 +163,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
           msgs: world.msgs.map((m) => ({ text: m.text, color: m.color })), hand: hd ? `${hd.icon} ${hd.name}` : null, ammo: hd?.cat === 'gun' ? `${hand?.ammo ?? 0}/${hd.mag} · ${world.count(p, hd.ammo!)}` : hd?.dur ? `${Math.max(0, Math.round(((hand?.dur ?? 0) / hd.dur) * 100))}%` : null,
           bleeding: p.wounds.some((w) => !w.band), wounds: p.wounds.length, zinf: p.zinf, sick: p.sick, load: invWeight(p) / capacity(p), sneak: p.sneak, flash: p.flash, hasLight: p.inv.some((i) => i.d === 'lanterna'), sleeping: p.sleeping, dead: p.dead, kills: p.kills, days: Math.floor((world.time - p.born) / 1440) + 1,
           peer: q ? { name: q.name, hp: q.hp, dist: Math.hypot(q.x - p.x, q.y - p.y), ang: v3.current ? v3.current.screenAngle(q.x - p.x, q.y - p.y) : Math.atan2(q.y - p.y, q.x - p.x), dead: q.dead } : null,
+          goal: (() => { const ch = CHAPTERS[world.story.ch]; if (!ch || world.story.ended) return null; const g = ch.goals.find((q) => !world.story.goals[q.id]); if (!g) return null; const wpt = g.where?.(world); return { text: g.text, dist: wpt ? Math.hypot(wpt.x - p.x, wpt.y - p.y) : null, ang: wpt ? (v3.current ? v3.current.screenAngle(wpt.x - p.x, wpt.y - p.y) : Math.atan2(wpt.y - p.y, wpt.x - p.x)) : 0 }; })(),
           acts: actionsFor(p), near: [...world.zeds.values()].filter((z) => Math.hypot(z.x - p.x, z.y - p.y) < 8).length,
         });
         if (p.dead && !deadShown.current) { deadShown.current = true; onSave(); setTimeout(() => onDead(p), 2500); }
@@ -186,14 +207,14 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
   const joy = useRef<{ id: number; x: number; y: number } | null>(null);
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const jStart = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); return; } touch.current = true; audio.init(); world.input.aim = null; joy.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); (e.target as Element).setPointerCapture(e.pointerId); };
-  const jMove = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') return onMouse(e); const j = joy.current; if (!j || j.id !== e.pointerId) return; let dx = e.clientX - j.x, dy = e.clientY - j.y; const d = Math.hypot(dx, dy); const max = 55; if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; } const wv = toWorld(dx / max, dy / max); world.input.mx = wv.x; world.input.my = wv.y; setStick({ x: j.x, y: j.y, dx, dy }); };
-  const jEnd = () => { joy.current = null; world.input.mx = 0; world.input.my = 0; setStick(null); };
+  const jMove = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') return onMouse(e); const j = joy.current; if (!j || j.id !== e.pointerId) return; let dx = e.clientX - j.x, dy = e.clientY - j.y; const d = Math.hypot(dx, dy); const max = 55; if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; } autoRun.current = Math.hypot(dx, dy) >= max * 0.97 && d > max * 1.25; const wv = toWorld(dx / max, dy / max); world.input.mx = wv.x; world.input.my = wv.y; setStick({ x: j.x, y: j.y, dx, dy }); };
+  const jEnd = (e?: React.PointerEvent) => { if (e && joy.current && e.pointerId !== joy.current.id) return; joy.current = null; autoRun.current = false; world.input.mx = 0; world.input.my = 0; setStick(null); };
 
   const p = world.P;
   const hand = p && p.hand >= 0 ? p.inv[p.hand] : null;
   const quick = p ? p.inv.map((it, k) => [it, k] as const).filter(([it]) => { const d = ITEMS[it.d]; return d && (d.cat === 'melee' || d.cat === 'gun' || d.cat === 'light' || it.d === 'molotov' || it.d === 'pedra'); }).slice(0, 5) : [];
   const closePanel = () => { setPanel(null); setLoot(null); };
-  const TABS = [['inv', '🎒', 'Itens'], ['craft', '🔨', 'Criar'], ['health', '❤️', 'Saúde'], ['map', '🗺️', 'Mapa']] as const;
+  const TABS = [['inv', '🎒', 'Itens'], ['build', '🏗️', 'Construir'], ['group', '👥', 'Grupo'], ['story', '📜', 'História'], ['craft', '🔨', 'Criar'], ['health', '❤️', 'Saúde'], ['map', '🗺️', 'Mapa']] as const;
   const ui = (
     <div className="fixed inset-0 z-[200] select-none overflow-hidden bg-black text-white" style={{ touchAction: 'none' }} onPointerDownCapture={wantLandscape}>
       <canvas ref={cv} className={cn('absolute inset-0 h-full w-full', load3 !== 'fail' && 'hidden')} style={{ filter: 'saturate(0.72) contrast(1.06)' }} onPointerMove={onMouse} onPointerDown={(e) => { if (e.pointerType === 'mouse') { audio.init(); world.attack(); } }} />
@@ -219,6 +240,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/60">Dia {dayOf(hud.time)} · {clock(hud.time)} {lightLevel(hud.time) < 0.5 ? '🌙' : '☀️'}</p>
             <p className="text-[14px] font-bold leading-tight">{hud.zone}</p>
             {hud.peer && <p className="mt-0.5 text-[11.5px] text-white/70"><span style={{ display: 'inline-block', transform: `rotate(${hud.peer.ang}rad)` }}>➤</span> {hud.peer.name} · {hud.peer.dead ? 'morto' : `${Math.round(hud.peer.dist)}m · ${Math.round(hud.peer.hp)}%`}</p>}
+            {hud.goal && <p className="mt-1 max-w-[300px] rounded-lg bg-black/45 px-2 py-1 text-[12px] font-semibold leading-snug text-amber-200">📜 {hud.goal.text}{hud.goal.dist !== null && <span className="ml-1 text-white/70"><span style={{ display: 'inline-block', transform: `rotate(${hud.goal.ang}rad)` }}>➤</span> {Math.round(hud.goal.dist)}m</span>}</p>}
             <div className="mt-1 flex max-w-[260px] flex-wrap gap-1">
               {hud.food < 35 && <Mood t={hud.food < 12 ? 'Faminto' : 'Fome'} e="🍖" bad={hud.food < 12} />}
               {hud.water < 35 && <Mood t={hud.water < 12 ? 'Desidratado' : 'Sede'} e="💧" bad={hud.water < 12} />}
@@ -249,12 +271,12 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
           {p && (
             <div className="absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-1/2 flex -translate-x-1/2 items-end gap-1.5 portrait:bottom-[112px]">
               {quick.map(([it, k]) => { const d = ITEMS[it.d]; const on = p.hand === k || (d.cat === 'light' && p.flash); return (
-                <button key={k} onClick={() => { audio.init(); if (d.cat === 'light') toggleFlash(); else world.use(k); refresh(); }} className={cn('relative grid h-12 w-12 place-items-center rounded-2xl text-[22px] ring-1 backdrop-blur-[2px] active:scale-95', on ? 'bg-amber-500/90 ring-amber-200' : 'bg-black/55 ring-white/15')}>
+                <button key={k} {...pd(() => { audio.init(); if (d.cat === 'light') toggleFlash(); else world.use(k); refresh(); })} className={cn('relative grid h-12 w-12 place-items-center rounded-2xl text-[22px] ring-1 backdrop-blur-[2px] active:scale-95', on ? 'bg-amber-500/90 ring-amber-200' : 'bg-black/55 ring-white/15')}>
                   {d.icon}
                   {d.cat === 'gun' && <span className="absolute -bottom-1 rounded-full bg-black/80 px-1 text-[9.5px] font-bold leading-4 text-white">{it.ammo ?? 0}</span>}
                   {d.dur && it.dur !== undefined && <span className="absolute bottom-1 left-1.5 right-1.5 h-[3px] overflow-hidden rounded-full bg-black/60"><span className="block h-full bg-emerald-400" style={{ width: `${Math.max(0, (it.dur / d.dur) * 100)}%` }} /></span>}
                 </button>); })}
-              <button onClick={() => { setLoot(null); setPanel(panel === 'inv' ? null : 'inv'); }} className={cn('grid h-12 w-12 place-items-center rounded-2xl text-[22px] ring-1 active:scale-95', panel === 'inv' ? 'bg-amber-500/90 ring-amber-200' : 'bg-black/55 ring-white/15')}>🎒</button>
+              <button {...pd(() => { setLoot(null); setPanel(panel === 'inv' ? null : 'inv'); })} className={cn('grid h-12 w-12 place-items-center rounded-2xl text-[22px] ring-1 active:scale-95', panel === 'inv' ? 'bg-amber-500/90 ring-amber-200' : 'bg-black/55 ring-white/15')}>🎒</button>
             </div>
           )}
           {!hud.hand && touch.current && !stick && <p className="pointer-events-none absolute bottom-[max(14px,env(safe-area-inset-bottom))] left-[max(14px,env(safe-area-inset-left))] text-[11px] text-white/35">Arraste aqui para andar</p>}
@@ -262,7 +284,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
           {/* direita, embaixo: ações e combate */}
           <div className="absolute bottom-[max(10px,env(safe-area-inset-bottom))] right-[max(10px,env(safe-area-inset-right))] flex items-end gap-2">
             <div className="flex max-w-[210px] flex-col items-end gap-1.5">
-              {hud.acts.map((a) => <button key={a.key} onClick={() => doAct(a.key)} className="rounded-full bg-black/65 px-3.5 py-2 text-[12.5px] font-semibold ring-1 ring-amber-400/45 active:bg-amber-500 active:text-black">{a.label}</button>)}
+              {hud.acts.map((a) => <button key={a.key} {...pd(() => { audio.init(); doAct(a.key); })} className="rounded-full bg-black/65 px-3.5 py-2 text-[12.5px] font-semibold ring-1 ring-amber-400/45 active:bg-amber-500 active:text-black">{a.label}</button>)}
               <div className="flex gap-1.5">
                 {hud.ammo?.includes('/') && <Btn onClick={() => world.reload()}>🔄</Btn>}
                 <Btn on={hud.sneak} onClick={() => { const q = world.P; if (q) { q.sneak = !q.sneak; runToggle.current = false; } refresh(); }}>🥷</Btn>
@@ -277,6 +299,27 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
         </>
       )}
 
+      {placing && p && (() => { const def = BUILDS.find((b) => b.id === placing)!; const why = buildWhy(world, p, def); return (
+        <div className="absolute left-1/2 top-[18%] z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/70 px-3 py-2 ring-1 ring-white/15">
+          <span className="text-[13px] font-semibold">{def.icon} {def.name}</span>
+          {why ? <span className="text-[11.5px] text-red-300">{why}</span> : <span className="text-[11px] text-white/50">vire-se para escolher o lugar</span>}
+          <button {...pd(() => { const me = world.P; if (!me) return; world.build(placing, Math.floor(me.x + Math.cos(me.dir) * 1.3), Math.floor(me.y + Math.sin(me.dir) * 1.3)); })} className="rounded-full bg-emerald-500 px-3 py-1 text-[13px] font-bold text-black">✔ Construir</button>
+          <button {...pd(() => setPlacing(null))} className="rounded-full bg-white/15 px-3 py-1 text-[13px]">✖</button>
+        </div>); })()}
+      {load3 === 'ok' && storySeen !== world.story.show && ((world.story.show >= 0 && world.story.show < CHAPTERS.length) || (world.story.show === 99 && !!world.story.ended)) && (() => {
+        const end = world.story.show === 99 && world.story.ended; const ch = CHAPTERS[world.story.show];
+        const lines = end ? ENDINGS[world.story.ended!] : [...(ch.voice ? [ch.voice] : []), ...ch.intro];
+        return (
+          <div className="absolute inset-0 z-30 grid place-items-center overflow-y-auto bg-black/85 p-6">
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="max-w-xl text-center">
+              <p className="text-[12px] font-bold uppercase tracking-[0.3em] text-amber-400/80">{end ? 'Epílogo' : 'Terra Morta'}</p>
+              <p className="mt-1 text-[24px] font-black leading-tight">{end ? (world.story.ended === 'partiu' ? 'O Céu' : 'O Sino') : ch.title}</p>
+              <div className="mt-4 space-y-2.5 text-[14.5px] leading-relaxed text-white/80">{lines.map((l, i) => <motion.p key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 + i * 0.9 }} className={l.startsWith('📻') ? 'italic text-indigo-200' : ''}>{l}</motion.p>)}</div>
+              {!end && <div className="mt-4 rounded-2xl bg-white/[0.06] p-3 text-left"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">Objetivos</p>{ch.goals.map((g) => <p key={g.id} className="mt-1 text-[13px]">◻️ {g.text}</p>)}</div>}
+              <button {...pd(() => setStorySeen(world.story.show))} className="mt-5 rounded-full bg-amber-500 px-7 py-2.5 text-[15px] font-bold text-black">Continuar</button>
+            </motion.div>
+          </div>);
+      })()}
       {/* janelas por cima do jogo (o jogo continua visível e rodando) */}
       <AnimatePresence>
         {panel && p && (
@@ -288,7 +331,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
                   : cn('landscape:bottom-[max(8px,env(safe-area-inset-bottom))] landscape:right-[max(8px,env(safe-area-inset-right))] landscape:top-[max(8px,env(safe-area-inset-top))]', loot ? 'landscape:w-[min(720px,74vw)]' : 'landscape:w-[min(470px,54vw)]', 'portrait:inset-x-2 portrait:bottom-[max(8px,env(safe-area-inset-bottom))] portrait:h-[62%]'))}
               onPointerDown={(e) => e.stopPropagation()}>
               {panel !== 'menu' && (
-                <div className="flex items-center gap-1 border-b border-white/10 px-2 py-1.5">
+                <div className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-white/10 px-2 py-1.5">
                   {TABS.map(([k, e, l]) => <button key={k} onClick={() => { setPanel(k); if (k !== 'inv') setLoot(null); }} className={cn('flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] font-semibold', panel === k ? 'bg-amber-500 text-black' : 'text-white/70 hover:bg-white/10')}><span>{e}</span><span className="hidden sm:inline">{l}</span></button>)}
                   <button onClick={closePanel} className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-white/10 text-[14px]">✕</button>
                 </div>
@@ -296,6 +339,10 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
               <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
                 {panel === 'inv' && <Inventory world={world} p={p} loot={loot} setLoot={setLoot} refresh={refresh} tick={tick} />}
                 {panel === 'craft' && <Craft world={world} p={p} refresh={refresh} close={closePanel} />}
+                {panel === 'talk' && talkId && <TalkPanel world={world} id={talkId} reply={talkReply} setReply={setTalkReply} close={closePanel} refresh={refresh} />}
+                {panel === 'build' && <BuildPanel world={world} p={p} pick={(id) => { setPlacing(id); closePanel(); }} />}
+                {panel === 'group' && <GroupPanel world={world} talkTo={(id) => { setTalkId(id); setTalkReply(''); setPanel('talk'); }} />}
+                {panel === 'story' && <StoryPanel world={world} />}
                 {panel === 'health' && <Health world={world} p={p} refresh={refresh} close={closePanel} />}
                 {panel === 'map' && <MapView world={world} R={R} />}
                 {panel === 'menu' && (
@@ -327,8 +374,9 @@ const Bar = ({ v, c, label }: { v: number; c: string; label: string }) => (
   <div className="flex items-center gap-1.5"><span className="text-[10px]">{label}</span><div className="h-1.5 w-24 overflow-hidden rounded-full bg-black/50 ring-1 ring-white/10"><div className="h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: c }} /></div></div>
 );
 const Mood = ({ t, e, bad }: { t: string; e: string; bad?: boolean }) => <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1', bad ? 'bg-red-900/70 ring-red-400/40' : 'bg-black/55 ring-white/15')}>{e} {t}</span>;
-const Btn = ({ children, onClick, on }: { children: React.ReactNode; onClick: () => void; on?: boolean }) => <button onClick={onClick} className={cn('grid h-11 w-11 place-items-center rounded-full text-[18px] ring-1 active:scale-95', on ? 'bg-amber-500 ring-amber-200/50' : 'bg-black/55 ring-white/15')}>{children}</button>;
-const Mini = ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button onClick={onClick} className="grid h-9 w-9 place-items-center rounded-full bg-black/50 text-[16px] font-bold ring-1 ring-white/10 active:scale-95">{children}</button>;
+const pd = (f: () => void) => ({ onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); e.stopPropagation(); f(); } });
+const Btn = ({ children, onClick, on }: { children: React.ReactNode; onClick: () => void; on?: boolean }) => <button {...pd(onClick)} className={cn('grid h-11 w-11 place-items-center rounded-full text-[18px] ring-1 active:scale-95', on ? 'bg-amber-500 ring-amber-200/50' : 'bg-black/55 ring-white/15')}>{children}</button>;
+const Mini = ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button {...pd(onClick)} className="grid h-9 w-9 place-items-center rounded-full bg-black/50 text-[16px] font-bold ring-1 ring-white/10 active:scale-95">{children}</button>;
 
 /* ═════ Inventário e saque ═════ */
 function itemLabel(it: Item, world: World) {
@@ -494,3 +542,65 @@ function MapView({ world, R }: { world: World; R: Renderer }) {
   );
 }
 export { T, TS };
+
+/* ═════ Conversa, construção, grupo e história ═════ */
+function TalkPanel({ world, id, reply, setReply, close, refresh }: { world: World; id: string; reply: string; setReply: (s: string) => void; close: () => void; refresh: () => void }) {
+  const n = world.npcs.get(id);
+  if (!n || n.dead) return <p className="p-2 text-[13px] text-white/50">Não há mais ninguém aqui.</p>;
+  const t = talk(world, n);
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-center gap-2">
+        <div className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-[22px]">{n.look.body === 'f' ? '👩' : '👨'}</div>
+        <div className="min-w-0 flex-1"><p className="text-[16px] font-bold">{n.name}</p><p className="text-[11.5px] text-white/50">{n.fac === 'grupo' ? '🟢 do seu grupo' : n.fac === 'hostil' ? '🔴 inimigo' : `⚪ desconhecido · confiança ${n.trust}`}{n.weapon ? ` · ${ITEMS[n.weapon]?.icon} ${ITEMS[n.weapon]?.name}${ITEMS[n.weapon]?.cat === 'gun' ? ` (${n.ammo})` : ''}` : ''} · ❤ {Math.round(n.hp)}</p></div>
+      </div>
+      <p className="rounded-2xl bg-white/[0.06] p-3 text-[14px] leading-relaxed">{reply || t.text}</p>
+      <div className="flex flex-col gap-1.5">
+        {t.opts.map((o) => <button key={o.act} onClick={() => { setReply(talkAct(world, n, o.act)); refresh(); }} className="rounded-xl bg-white/10 px-3 py-2.5 text-left text-[13.5px] font-semibold active:bg-amber-500 active:text-black">{o.label}</button>)}
+        <button onClick={close} className="rounded-xl px-3 py-2 text-left text-[13px] text-white/50">Até mais</button>
+      </div>
+    </div>
+  );
+}
+function BuildPanel({ world, p, pick }: { world: World; p: Player; pick: (id: string) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="px-1 text-[12px] text-white/50">Escolha, vire o personagem para o lugar e toque em Construir. Material vem de lojas de ferragens, galpões e serrando móveis.</p>
+      {BUILDS.map((b) => { const why = buildWhy(world, p, b); return (
+        <button key={b.id} onClick={() => pick(b.id)} className={cn('flex w-full items-center gap-2.5 rounded-2xl p-2.5 text-left', why ? 'bg-white/[0.04]' : 'bg-emerald-600/20 ring-1 ring-emerald-400/30')}>
+          <span className="text-[24px]">{b.icon}</span>
+          <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold">{b.name}</span><span className="block text-[11.5px] text-white/55">{b.desc}</span><span className="block text-[11px] text-white/40">{[...b.needs.map(([d, n]) => `${n}× ${ITEMS[d].name}`), ...b.tools.map((t) => t.split('|').map((x) => ITEMS[x].name).join('/'))].join(' · ')}</span>{why && <span className="block text-[11px] text-red-300">{why}</span>}</span>
+        </button>); })}
+    </div>
+  );
+}
+function GroupPanel({ world, talkTo }: { world: World; talkTo: (id: string) => void }) {
+  const p = world.P; const mine = [...world.npcs.values()].filter((n) => n.fac === 'grupo' && !n.dead);
+  const others = [...world.npcs.values()].filter((n) => n.fac === 'neutro' && !n.dead && p && Math.hypot(n.x - p.x, n.y - p.y) < 25);
+  const row = (n: typeof mine[number]) => (
+    <button key={n.id} onClick={() => talkTo(n.id)} className="flex w-full items-center gap-2 rounded-2xl bg-white/[0.05] p-2.5 text-left">
+      <span className="text-[20px]">{n.look.body === 'f' ? '👩' : '👨'}</span>
+      <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold">{n.name}</span><span className="block text-[11.5px] text-white/50">{n.fac === 'grupo' ? (n.order === 'seguir' ? '👣 seguindo você' : '✋ de guarda') : `confiança ${n.trust}/50`} · {p ? `${Math.round(Math.hypot(n.x - p.x, n.y - p.y))}m` : ''}{n.zinf > 0 ? ' · 🦷 mordido' : ''}</span></span>
+      <span className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10"><span className="block h-full bg-red-500" style={{ width: `${n.hp}%` }} /></span>
+    </button>);
+  return (
+    <div className="space-y-1.5">
+      <p className="px-1 text-[12px] font-bold uppercase tracking-[0.15em] text-white/45">Seu grupo ({mine.length})</p>
+      {mine.length ? mine.map(row) : <p className="px-1 text-[12.5px] text-white/45">Ninguém ainda. Ganhe a confiança de sobreviventes (comida, remédio) e convide-os.</p>}
+      {others.length > 0 && <p className="px-1 pt-2 text-[12px] font-bold uppercase tracking-[0.15em] text-white/45">Por perto</p>}
+      {others.map(row)}
+    </div>
+  );
+}
+function StoryPanel({ world }: { world: World }) {
+  const s = world.story; const ch = CHAPTERS[s.ch];
+  return (
+    <div className="space-y-2.5">
+      {s.ended ? <div className="rounded-2xl bg-amber-500/10 p-3"><p className="text-[15px] font-bold">História concluída</p><p className="text-[12.5px] text-white/60">{s.ended === 'partiu' ? 'Você partiu no helicóptero.' : 'Você ficou com o seu povo.'} O mundo continua: explore, recrute e construa.</p></div>
+        : ch && <div className="rounded-2xl bg-white/[0.06] p-3"><p className="text-[15px] font-bold">{ch.title}</p>{ch.goals.map((g) => <p key={g.id} className={cn('mt-1 text-[13px]', s.goals[g.id] && 'text-emerald-300 line-through')}>{s.goals[g.id] ? '✅' : '◻️'} {g.text}</p>)}</div>}
+      <p className="px-1 text-[12px] font-bold uppercase tracking-[0.15em] text-white/45">Diário</p>
+      {[...s.log].reverse().map((l, i) => <div key={i} className="rounded-2xl bg-white/[0.04] p-3"><p className="text-[13px] font-bold text-white/80">{l.t}</p><p className="mt-0.5 text-[12px] leading-relaxed text-white/55">{l.text}</p></div>)}
+      {!s.log.length && <p className="px-1 text-[12.5px] text-white/40">Suas memórias aparecem aqui conforme a história avança.</p>}
+    </div>
+  );
+}

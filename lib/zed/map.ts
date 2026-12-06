@@ -3,9 +3,9 @@
 export const TS = 32; // pixels por tile
 export const MW = 224, MH = 224;
 
-export enum T { GRASS, DIRT, ROAD, SIDEWALK, WOOD, TILE, CONCRETE, WALL, DOOR, WINDOW, WATER, TREE, BUSH, FENCE, PARKING, CROPS, SAND, FIELD, CARPET, BRIDGE }
-export const SOLID = new Set<number>([T.WALL, T.WATER, T.TREE, T.FENCE]);
-export const OPAQUE = new Set<number>([T.WALL, T.TREE]);
+export enum T { GRASS, DIRT, ROAD, SIDEWALK, WOOD, TILE, CONCRETE, WALL, DOOR, WINDOW, WATER, TREE, BUSH, FENCE, PARKING, CROPS, SAND, FIELD, CARPET, BRIDGE, WOODWALL }
+export const SOLID = new Set<number>([T.WALL, T.WATER, T.TREE, T.FENCE, T.WOODWALL]);
+export const OPAQUE = new Set<number>([T.WALL, T.TREE, T.WOODWALL]);
 
 export function rng(seed: number) {
   let a = seed >>> 0;
@@ -25,8 +25,8 @@ function vnoise(x: number, y: number, s: number) {
 }
 export const fbm = (x: number, y: number, s: number) => vnoise(x, y, s) * 0.6 + vnoise(x * 2.1, y * 2.1, s + 7) * 0.3 + vnoise(x * 4.3, y * 4.3, s + 13) * 0.1;
 
-export type ObjType = 'geladeira' | 'armario' | 'fogao' | 'pia' | 'mesa' | 'cadeira' | 'cama' | 'guarda' | 'comoda' | 'vaso' | 'pia_b' | 'banheira' | 'sofa' | 'tv' | 'estante' | 'prateleira' | 'balcao' | 'caixa' | 'bomba' | 'carro' | 'poco' | 'banco' | 'altar' | 'maca' | 'armario_med' | 'armario_pol' | 'mesa_escritorio' | 'carteira' | 'feno' | 'trator' | 'lixeira' | 'fogueira';
-export interface Obj { id: number; x: number; y: number; w: number; h: number; type: ObjType; loot?: string; solid: boolean; color?: string; rot?: number; water?: boolean; fire?: boolean; gas?: boolean; bed?: boolean; wood?: boolean }
+export type ObjType = 'geladeira' | 'armario' | 'fogao' | 'pia' | 'mesa' | 'cadeira' | 'cama' | 'guarda' | 'comoda' | 'vaso' | 'pia_b' | 'banheira' | 'sofa' | 'tv' | 'estante' | 'prateleira' | 'balcao' | 'caixa' | 'bomba' | 'carro' | 'poco' | 'banco' | 'altar' | 'maca' | 'armario_med' | 'armario_pol' | 'mesa_escritorio' | 'carteira' | 'feno' | 'trator' | 'lixeira' | 'fogueira' | 'bau' | 'cama_imp' | 'coletor' | 'horta' | 'estacas';
+export interface Obj { id: number; x: number; y: number; w: number; h: number; type: ObjType; loot?: string; solid: boolean; color?: string; rot?: number; water?: boolean; fire?: boolean; gas?: boolean; bed?: boolean; wood?: boolean; grow?: number; built?: boolean }
 export interface Building { id: number; x: number; y: number; w: number; h: number; kind: string; name: string; roof: string; prefab?: number; rot?: number }
 /** prédios prontos do kit da cidade (largura x profundidade em tiles) */
 export const PREFABS = [{ name: 'Building_Large_2', w: 21, h: 17 }, { name: 'Building_Medium_2_001', w: 15, h: 13 }, { name: 'Building_Small_1', w: 13, h: 15 }];

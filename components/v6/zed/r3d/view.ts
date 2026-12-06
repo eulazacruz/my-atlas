@@ -137,9 +137,9 @@ export class View3D {
     if (r.label) { r.label.removeFromParent(); (r.label.material as THREE.SpriteMaterial).map?.dispose(); r.label.material.dispose(); }
     if (this.pools[r.a.sex].length < 30) this.pools[r.a.sex].push(r.a);
   }
-  label(text: string) {
+  label(text: string, color = '#f3f4f6') {
     const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d')!;
-    g.font = 'bold 30px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillText(text, 129, 42); g.fillStyle = '#f3f4f6'; g.fillText(text, 128, 40);
+    g.font = 'bold 30px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillText(text, 129, 42); g.fillStyle = color; g.fillText(text, 128, 40);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(2, 0.5, 1); s.renderOrder = 10; return s;
   }
@@ -177,7 +177,9 @@ export class View3D {
     const inside = myB >= 0 && w.m.buildings[myB]?.prefab === undefined;
     carve.uPl.value.set(me.x, 0, me.y); carve.uCd.value.set(Math.sin(YAW), Math.cos(YAW)).normalize(); carve.uCr.value = inside ? 3.2 : 2.0; carve.uIn.value = inside ? 1 : 0;
     for (const [id, g] of this.roofs) g.visible = !(id === myB && inside);
+    if (w.dirty.size) { for (const k of w.dirty) if (this.chunks.has(k)) { const c = this.chunks.get(k)!; this.disposeGroup(c.g); for (const d of c.doors.values()) this.disposeGroup(d.o); for (const d of c.wins.values()) this.disposeGroup(d.o); this.chunks.delete(k); this.buildChunk(k); } w.dirty.clear(); }
     this.updateChunks(me.x, me.y);
+    this.updateGhost(); this.updateMarker();
     this.syncDoors();
     // luz do dia
     const night = 1 - light;
@@ -222,6 +224,19 @@ export class View3D {
       if (p.id !== w.me && !r.label) { r.label = this.label(p.name); r.a.root.add(r.label); r.label.position.set(0, 2.25, 0); }
       if (p.id === w.me && p.shot > 0 && def && isRifle(wep)) this.shake = Math.max(this.shake, 0.4);
     }
+    for (const n of w.npcs.values()) {
+      if (n.dead || !near(n.x, n.y, 50)) continue;
+      if (n.fac === 'hostil' && !vis(n.x, n.y)) continue;
+      const key = 'n' + n.id; seen.add(key);
+      const r = this.getActor(key, n.look.body);
+      r.a.setLook(n.look);
+      const def = n.weapon ? ITEMS[n.weapon] : null; r.a.setWeapon(n.weapon);
+      const sm = this.smooth(r, n.x, n.y, dt);
+      r.a.update(dt, { x: sm.x, y: sm.y, dir: n.dir, speed: sm.sp, run: n.run, weapon: n.weapon, gun: def?.cat === 'gun' && (!!n.target || n.shot > 0), swing: n.swing, shot: n.shot }, null);
+      r.a.root.position.y = this.floorY(sm.x, sm.y);
+      const col = n.fac === 'grupo' ? '#86efac' : n.fac === 'hostil' ? '#fca5a5' : '#f3f4f6';
+      if (!r.label || r.label.userData.c !== col + n.name) { if (r.label) { r.label.removeFromParent(); r.label.material.dispose(); } r.label = this.label(n.name, col); r.label.userData.c = col + n.name; r.a.root.add(r.label); r.label.position.set(0, 2.25, 0); }
+    }
     let animated = 0;
     for (const z of w.zeds.values()) {
       if (z.hp <= 0 || !near(z.x, z.y)) continue;
@@ -246,7 +261,7 @@ export class View3D {
     for (const p of w.piles.values()) {
       if (!p.corpse || corpses > 14 || !near(p.x, p.y, 26)) continue;
       const key = 'c' + p.id; corpses++; seen.add(key);
-      const isZ = p.corpse.type !== 'p'; const lk = isZ ? zombieLook(p.corpse.look) : zombieLook(p.corpse.look);
+      const isZ = p.corpse.type !== 'p'; const lk = p.corpse.lk ?? zombieLook(p.corpse.look);
       const r = this.getActor(key, lk.body);
       if (!r.a.deathPlayed) {
         r.a.setLook(lk, isZ ? { type: p.corpse.type as never, seed: p.corpse.look } : undefined);
@@ -267,6 +282,26 @@ export class View3D {
     // explorado
     for (let j = -10; j <= 10; j++) for (let i = -10; i <= 10; i++) { const x = Math.floor(me.x) + i, y = Math.floor(me.y) + j; if (inb(x, y)) this.explored[idx(x, y)] = 1; }
     this.renderer.render(this.scene, this.camera);
+  }
+  ghost: { x: number; y: number; ok: boolean } | null = null; ghostMesh: THREE.Mesh | null = null;
+  marker: { x: number; y: number } | null = null; markerObj: THREE.Group | null = null;
+  updateGhost() {
+    if (!this.ghost) { if (this.ghostMesh) this.ghostMesh.visible = false; return; }
+    if (!this.ghostMesh) { this.ghostMesh = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.6, 0.98), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.35, depthWrite: false })); this.ghostMesh.renderOrder = 5; this.scene.add(this.ghostMesh); }
+    this.ghostMesh.visible = true; this.ghostMesh.position.set(this.ghost.x + 0.5, 0.8, this.ghost.y + 0.5);
+    (this.ghostMesh.material as THREE.MeshBasicMaterial).color.set(this.ghost.ok ? 0x4ade80 : 0xef4444);
+  }
+  updateMarker() {
+    if (!this.marker) { if (this.markerObj) this.markerObj.visible = false; return; }
+    if (!this.markerObj) {
+      const g = new THREE.Group();
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.5, 14, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      beam.position.y = 7; g.add(beam);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.05, 32), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; g.add(ring); g.userData.ring = ring;
+      this.markerObj = g; this.scene.add(g);
+    }
+    this.markerObj.visible = true; this.markerObj.position.set(this.marker.x, 0, this.marker.y);
+    const s = 1 + Math.sin(this.t * 3) * 0.12; (this.markerObj.userData.ring as THREE.Mesh).scale.set(s, s, s);
   }
   /** posição exibida suavizada (zumbis e o par chegam em saltos pela rede) e velocidade com histerese */
   smooth(r: ActorRec, x: number, y: number, dt: number, snap = false) {

@@ -103,7 +103,7 @@ export class Builder {
 
   t(x: number, y: number) { return inb(x, y) ? this.m.tiles[idx(x, y)] : T.GRASS; }
   prefabTile(x: number, y: number) { if (!inb(x, y)) return false; const b = this.m.bld[idx(x, y)]; return b >= 0 && this.m.buildings[b].prefab !== undefined; }
-  isWallish(x: number, y: number) { const t = this.t(x, y); return (t === T.WALL || t === T.WINDOW || t === T.DOOR) && !this.prefabTile(x, y); }
+  isWallish(x: number, y: number) { const t = this.t(x, y); if (t === T.DOOR && inb(x, y) && this.m.bld[idx(x, y)] < 0) return false; return (t === T.WALL || t === T.WINDOW || t === T.DOOR) && !this.prefabTile(x, y); }
   floorFor(x: number, y: number): number {
     const t = this.t(x, y);
     if (t === T.DOOR || t === T.WINDOW || t === T.WALL) { for (const [a, b] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const n = this.t(x + a, y + b); if (n === T.WOOD || n === T.TILE || n === T.CONCRETE || n === T.CARPET) return n; } return T.SIDEWALK; }
@@ -168,6 +168,15 @@ export class Builder {
         const g = bag.get('planks'); const hz = this.t(x - 1, y) === T.FENCE || this.t(x + 1, y) === T.FENCE, vt = this.t(x, y - 1) === T.FENCE || this.t(x, y + 1) === T.FENCE;
         g.box(x + 0.44, 0, y + 0.44, x + 0.56, 1.15, y + 0.56, 1);
         for (const yy of [0.35, 0.85]) { if (hz || !vt) g.box(x, yy, y + 0.47, x + 1, yy + 0.12, y + 0.53, 1); if (vt) g.box(x + 0.47, yy, y, x + 0.53, yy + 0.12, y + 1, 1); }
+      }
+      if (t === T.WOODWALL) {
+        const g = bag.get('planks'); const nb = (a: number, b: number) => { const q = this.t(a, b); return q === T.WOODWALL || q === T.DOOR; };
+        g.box(x + 0.36, 0, y + 0.36, x + 0.64, 2.3, y + 0.64, 1, [0.8, 0.72, 0.62]);
+        const E = nb(x + 1, y), Wn = nb(x - 1, y), S = nb(x, y + 1), N = nb(x, y - 1);
+        const arm = (a0: number, z0: number, a1: number, z1: number) => { for (const yy of [0, 0.55, 1.1, 1.65]) g.box(a0, yy + 0.02, z0, a1, yy + 0.52, z1, 1, [0.72 + (yy % 2) * 0.05, 0.64, 0.55]); };
+        if (E) arm(x + 0.64, y + 0.42, x + 1, y + 0.58); if (Wn) arm(x, y + 0.42, x + 0.36, y + 0.58);
+        if (S) arm(x + 0.42, y + 0.64, x + 0.58, y + 1); if (N) arm(x + 0.42, y, x + 0.58, y + 0.36);
+        if (!E && !Wn && !S && !N) arm(x + 0.1, y + 0.42, x + 0.9, y + 0.58);
       }
       if (t === T.CROPS && r(11) < 0.9) { const g = bag.get('solid'); for (let k2 = 0; k2 < 3; k2++) { const px = x + 0.2 + k2 * 0.3, pz = y + 0.5 + (r(k2) - 0.5) * 0.3, hh = 0.5 + r(k2 + 4) * 0.5; g.box(px - 0.04, 0, pz - 0.04, px + 0.04, hh, pz + 0.04, 1, r(k2 + 8) < 0.3 ? [0.42, 0.4, 0.18] : [0.22, 0.32, 0.12]); } }
     }
@@ -266,6 +275,11 @@ export class Builder {
       case 'armario_med': B('solid', 0.1, fl, 0.1, 0.9, 1.8, 0.9, C('#e0e0da')); B('solid', 0.45, 1.2, 0.88, 0.55, 1.5, 0.92, C('#b22')); break;
       case 'armario_pol': B('metalwall', 0.1, fl, 0.1, 0.9, 1.9, 0.9, C('#4a5560'), 1); break;
       case 'carro': case 'trator': this.car(bag, o, r); break;
+      case 'bau': B('planks', 0.12, 0, 0.2, 0.88, 0.55, 0.8, C('#a07850'), 1); B('solid', 0.1, 0.55, 0.18, 0.9, 0.62, 0.82, C('#5a4028')); B('solid', 0.45, 0.35, 0.79, 0.55, 0.48, 0.83, C('#888')); break;
+      case 'cama_imp': B('planks', 0.05, 0, 0.1, 0.95, 0.3, 0.9, C('#9a8060'), 1); B('fabric', 0.1, 0.3, 0.15, 0.9, 0.42, 0.85, C('#6a5a4a')); B('fabric', 0.15, 0.42, 0.2, 0.4, 0.5, 0.8, C('#d8d0c0')); break;
+      case 'coletor': B('planks', 0.2, 0, 0.2, 0.8, 0.7, 0.8, C('#8a7050'), 1); B('water', 0.25, 0.55, 0.25, 0.75, 0.71, 0.75); B('fabric', 0.05, 1.3, 0.05, 0.95, 1.33, 0.95, C('#5a6a7a')); for (const [a, b] of [[0.05, 0.05], [0.88, 0.05], [0.05, 0.88], [0.88, 0.88]]) B('wood', a, 0, b, a + 0.07, 1.3, b + 0.07, C('#6a4a30')); break;
+      case 'horta': { B('dirt', 0, 0, 0, 1, 0.12, 1, C('#5a4030'), 1); const g = (o.grow ?? 0) > 0; if (g) for (let k = 0; k < 6; k++) { const a = 0.15 + (k % 3) * 0.32, b = 0.25 + Math.floor(k / 3) * 0.45; B('solid', a, 0.12, b, a + 0.08, 0.5 + r(k) * 0.3, b + 0.08, C('#3a6a2a')); } break; }
+      case 'estacas': for (let k = 0; k < 5; k++) { const a = 0.1 + k * 0.18; bag.get('wood').quad([X + a, 0, Z + 0.35], [X + a + 0.1, 0, Z + 0.35], [X + a + 0.05, 0.75, Z + 0.5], [X + a + 0.05, 0.75, Z + 0.5], 0, 0.5, -0.8, [0, 0, 1, 0, 0.5, 1, 0.5, 1], C('#8a6a48')); bag.get('wood').quad([X + a + 0.1, 0, Z + 0.65], [X + a, 0, Z + 0.65], [X + a + 0.05, 0.75, Z + 0.5], [X + a + 0.05, 0.75, Z + 0.5], 0, 0.5, 0.8, [0, 0, 1, 0, 0.5, 1, 0.5, 1], C('#8a6a48')); } B('wood', 0, 0.15, 0.45, 1, 0.25, 0.55, C('#6a4a30')); break;
     }
   }
   car(bag: Bag, o: Obj, r: (n: number) => number) {
@@ -354,7 +368,8 @@ export class Builder {
 
   /* ── porta (folha que gira) ── */
   door(x: number, y: number, exterior: boolean) {
-    const along = this.isWallish(x - 1, y) || this.isWallish(x + 1, y) || !(this.isWallish(x, y - 1) || this.isWallish(x, y + 1));
+    const ww = (a: number, b: number) => this.isWallish(a, b) || this.t(a, b) === T.WOODWALL;
+    const along = ww(x - 1, y) || ww(x + 1, y) || !(ww(x, y - 1) || ww(x, y + 1));
     const pivot = new THREE.Group();
     if (along) pivot.position.set(x + 1, 0.0, y + 0.5); else { pivot.position.set(x + 0.5, 0, y + 1); pivot.rotation.y = -Math.PI / 2; }
     let leaf: THREE.Object3D;

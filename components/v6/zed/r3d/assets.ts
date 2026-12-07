@@ -99,7 +99,7 @@ export function loadZedAssets(onProgress?: (p: number) => void): Promise<ZAssets
   loading = (async () => {
     try { await caches.delete('vivalo-zed-v1'); await caches.delete('vivalo-zed-v2'); } catch { /* */ }
     const [m, f, city, trees, guns, animBuf, ruins] = await Promise.all([glb('m.glb', add), glb('f.glb', add), glb('city.glb', add), glb('trees.glb', add), glb('guns.glb', add), fetchBuf('anims.json', add), glb('ruins.glb', add).catch(() => null)]);
-    const [furn, cars] = await Promise.all([glb('furn.glb', add).catch(() => null), glb('cars.glb', add).catch(() => null)]);
+    const [furn, cars] = await Promise.all([glb('furn.glb', add).catch(() => null), glb('cars.glb?v=2', add).catch(() => null)]);
     const hair: Record<string, GLTF> = {};
     await Promise.all(HAIR_FILES.map(async (h) => { hair[h] = await glb(`${h}.glb`, add); }));
     const tl = await Promise.all(TEX.map((n) => tex(n, !n.endsWith('_n'), add)));

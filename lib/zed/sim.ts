@@ -85,6 +85,7 @@ export function rollLoot(table: string, seed: number): Item[] {
 export class World {
   m: GameMap; time = START_TIME; players = new Map<string, Player>(); me: string; role: 'host' | 'guest' | 'solo';
   zeds = new Map<number, Zed>(); nextZ = 1; cont = new Map<number, Item[]>(); piles = new Map<string, Pile>(); fires = new Map<string, Fire>();
+  fx: { k: 'blood' | 'spark'; x: number; y: number; h: number; dx: number; dy: number; n: number }[] = []; hitStop = 0; shakeReq = 0;
   decals: Decal[] = []; msgs: Msg[] = []; noises: { x: number; y: number; r: number }[] = []; out: Ev[] = []; sounds: { k: string; x: number; y: number; v: number }[] = [];
   flow = new Map<string, { ox: number; oy: number; d: Int16Array; at: number; px: number; py: number }>();
   heli: { x0: number; y0: number; x1: number; y1: number; at: number } | null = null; heliDone = false;
@@ -183,7 +184,7 @@ export class World {
       case 'pileDel': this.piles.delete(e.id); break;
       case 'fire': this.fires.set(e.f.id, e.f); this.sound('fire', e.f.x, e.f.y); break;
       case 'noise': this.noises.push({ x: e.x, y: e.y, r: e.r }); break;
-      case 'blood': this.blood(e.x, e.y, e.r, false); break;
+      case 'blood': this.blood(e.x, e.y, e.r, false); this.fx.push({ k: 'blood', x: e.x, y: e.y, h: 1.2, dx: 0, dy: 0, n: 8 }); break;
       case 'time': if (Math.abs(this.time - e.v) > 2) this.time = e.v; break;
       case 'heli': this.heli = e; this.say('Você ouve um helicóptero se aproximando…', '#fbbf24'); break;
       case 'say': this.say(e.text); break;
@@ -318,10 +319,15 @@ export class World {
     for (const z of hits) {
       const crit = Math.random() < 0.08 + p.skills.melee * 0.03;
       const d = dmg * (crit ? 2.6 : 1) * (0.85 + Math.random() * 0.3) * (1 - ZTYPES[z.type].armor * (crit ? 0.3 : 1));
-      const kx = Math.cos(p.dir) * (melee ? 0.35 : 0.6), ky = Math.sin(p.dir) * (melee ? 0.35 : 0.6);
+      const kb = (melee ? ((melee.w ?? 1) > 1.4 ? 0.6 : 0.4) : 0.6) * (crit ? 1.5 : 1);
+      const kx = Math.cos(p.dir) * kb, ky = Math.sin(p.dir) * kb;
       const down = !melee ? (Math.random() < 0.3 ? 1.6 : 0) : (melee.w ?? 1) > 1.4 && Math.random() < 0.35 ? 1.5 : 0;
-      this.hitZ(z, d, kx, ky, 0.45, down);
+      this.hitZ(z, d, kx, ky, crit ? 0.8 : 0.5, down);
       if (crit) this.say('Golpe certeiro na cabeça!', '#fca5a5');
+      const sharp = melee && /faca|facao|katana|machado/.test(melee.id);
+      this.fx.push({ k: 'blood', x: z.x, y: z.y, h: crit ? 1.55 : 1.25, dx: Math.cos(p.dir), dy: Math.sin(p.dir), n: (sharp ? 18 : 10) * (crit ? 2 : 1) + (z.hp <= 0 ? 14 : 0) });
+      if (z.type === 'armored' && !crit) this.fx.push({ k: 'spark', x: z.x, y: z.y, h: 1.6, dx: Math.cos(p.dir), dy: Math.sin(p.dir), n: 8 });
+      this.hitStop = Math.max(this.hitStop, crit || z.hp <= 0 ? 0.11 : melee ? 0.06 : 0.035); this.shakeReq = Math.max(this.shakeReq, crit ? 0.5 : melee ? 0.25 : 0.12);
       this.blood(z.x + kx, z.y + ky, 0.25 + Math.random() * 0.2);
       this.sound(melee ? 'hit' : 'shove', z.x, z.y);
     }
@@ -350,7 +356,10 @@ export class World {
       if (hit) {
         const crit = Math.random() < 0.12 + skill * 0.05;
         const d = (def.dmg ?? 40) * (crit ? 2.5 : 1) * (1 - ZTYPES[hit.type].armor * 0.3);
-        this.hitZ(hit, d, Math.cos(a) * 0.25, Math.sin(a) * 0.25, 0.3, 0);
+        const kb = pellets > 1 ? 0.18 : (def.dmg ?? 40) > 60 ? 0.5 : 0.28;
+        this.hitZ(hit, d, Math.cos(a) * kb, Math.sin(a) * kb, crit ? 0.6 : 0.3, pellets > 1 && Math.hypot(hit.x - p.x, hit.y - p.y) < 3 && Math.random() < 0.25 ? 1.2 : 0);
+        this.fx.push({ k: 'blood', x: hit.x, y: hit.y, h: crit ? 1.6 : 1.1 + Math.random() * 0.4, dx: Math.cos(a), dy: Math.sin(a), n: crit ? 22 : pellets > 1 ? 5 : 10 });
+        if (crit || hit.hp <= 0) this.hitStop = Math.max(this.hitStop, 0.05);
         this.blood(hit.x + Math.cos(a) * 0.4, hit.y + Math.sin(a) * 0.4, 0.3);
       }
     }
@@ -478,6 +487,7 @@ export class World {
     if (p.sleeping) { p.sleeping = false; this.say('Você acordou com um zumbi em cima de você!', '#ef4444'); }
     p.hp -= dmg * (1 - armor * 0.6);
     p.grab = 0.6;
+    if (p.id === this.me) { this.shakeReq = Math.max(this.shakeReq, 0.55); const a = Math.atan2(p.y - zy, p.x - zx); this.fx.push({ k: 'blood', x: p.x, y: p.y, h: 1.3, dx: Math.cos(a), dy: Math.sin(a), n: wound ? 9 : 4 }); }
     this.sound('hurt', p.x, p.y);
     this.blood(p.x, p.y, 0.2);
     if (wound) {
@@ -592,7 +602,7 @@ export class World {
     if (t === T.WOODWALL) {
       const hp = (this.wallHp.get(i) ?? 220) - step * 5 * (z.type === 'bloated' ? 2 : 1); this.wallHp.set(i, hp);
       if (Math.random() < 0.05) this.sound('bang', i % MW, Math.floor(i / MW));
-      if (hp <= 0) { this.sound('wood', i % MW, Math.floor(i / MW)); removeBuild(this, i); this.emit({ t: 'unbuild', i }); this.say('Um muro de tábuas caiu!', '#f97316'); }
+      if (hp <= 0) { this.sound('woodbreak', i % MW, Math.floor(i / MW)); removeBuild(this, i); this.emit({ t: 'unbuild', i }); this.say('Um muro de tábuas caiu!', '#f97316'); }
       return true;
     }
     if (t === T.DOOR) {
@@ -600,13 +610,13 @@ export class World {
       z.st = z.st === 'chase' ? 'chase' : 'bang';
       if (Math.random() < 0.05) { this.sound('bang', i % MW, Math.floor(i / MW)); this.noise(i % MW, Math.floor(i / MW), 10); }
       const dmg = step * 6 * (z.type === 'bloated' ? 2 : 1);
-      if (d.bar > 0) { d.bhp = (d.bhp ?? 50) - dmg; if (d.bhp <= 0) { d.bar -= 1; d.bhp = 50; this.sound('wood', i % MW, Math.floor(i / MW)); this.setDoor(i, { ...d }); } }
-      else { d.hp -= dmg; if (d.hp <= 0) { this.sound('wood', i % MW, Math.floor(i / MW)); this.setDoor(i, { ...d, hp: 0, open: true, broken: true, locked: false }); } }
+      if (d.bar > 0) { d.bhp = (d.bhp ?? 50) - dmg; if (d.bhp <= 0) { d.bar -= 1; d.bhp = 50; this.sound('woodbreak', i % MW, Math.floor(i / MW)); this.setDoor(i, { ...d }); } }
+      else { d.hp -= dmg; if (d.hp <= 0) { this.sound('woodbreak', i % MW, Math.floor(i / MW)); this.setDoor(i, { ...d, hp: 0, open: true, broken: true, locked: false }); } }
       return true;
     }
     if (t === T.WINDOW) {
       const w = this.m.wins.get(i); if (!w) return false;
-      if (w.bar > 0) { w.bhp = (w.bhp ?? 50) - step * 6; if (Math.random() < 0.04) this.sound('bang', i % MW, Math.floor(i / MW)); if (w.bhp <= 0) { w.bar -= 1; w.bhp = 50; this.sound('wood', i % MW, Math.floor(i / MW)); this.setWin(i, { ...w }); } return true; }
+      if (w.bar > 0) { w.bhp = (w.bhp ?? 50) - step * 6; if (Math.random() < 0.04) this.sound('bang', i % MW, Math.floor(i / MW)); if (w.bhp <= 0) { w.bar -= 1; w.bhp = 50; this.sound('woodbreak', i % MW, Math.floor(i / MW)); this.setWin(i, { ...w }); } return true; }
       if (!w.broken) { w.hp -= step * 8; if (w.hp <= 0) { this.sound('glass', i % MW, Math.floor(i / MW)); this.noise(i % MW, Math.floor(i / MW), 14); this.setWin(i, { ...w, broken: true, hp: 0 }); } return true; }
     }
     return false;
@@ -723,13 +733,13 @@ export class World {
     if (d.bar > 0) { this.say('A porta está barricada. Remova as tábuas primeiro.'); return; }
     if (!d.open && d.locked) {
       if (this.count(p, 'pecabra')) { p.action = { name: 'Arrombando com o pé de cabra…', t: 0, total: 3, key: `pry:${i}` }; this.noise(p.x, p.y, 9); }
-      else { this.say('Trancada. Chute (barulho) ou use um pé de cabra.'); d.hp -= 18; this.noise(p.x, p.y, 14); this.sound('bang', p.x, p.y); if (d.hp <= 0) this.setDoor(i, { ...d, open: true, broken: true, locked: false, hp: 0 }); else this.setDoor(i, { ...d }); }
+      else { this.say('Trancada. Chute (barulho) ou use um pé de cabra.'); d.hp -= 18; this.noise(p.x, p.y, 14); this.sound('bang', p.x, p.y); if (d.hp <= 0) { this.sound('woodbreak', p.x, p.y); this.setDoor(i, { ...d, open: true, broken: true, locked: false, hp: 0 }); } else this.setDoor(i, { ...d }); }
       return;
     }
     // não fecha em cima de alguém
     const x = i % MW, y = Math.floor(i / MW);
     if (d.open && [...this.zeds.values(), ...this.players.values()].some((o) => Math.floor(o.x) === x && Math.floor(o.y) === y)) return;
-    this.setDoor(i, { ...d, open: !d.open }); this.sound(d.open ? 'doorClose' : 'door', x, y); this.noise(x, y, 3);
+    this.setDoor(i, { ...d, open: !d.open }); this.sound(d.open ? 'doorClose' : !d.broken && Math.random() < 0.3 ? 'creak' : 'door', x, y); this.noise(x, y, 3);
   }
   smashWindow(i: number) {
     const p = this.P; const w = this.m.wins.get(i); if (!w || w.broken) return;
@@ -911,7 +921,7 @@ export class World {
 }
 
 export const SKILL_NAMES: Record<keyof Skills, string> = { melee: 'Combate corpo a corpo', guns: 'Armas de fogo', carp: 'Carpintaria', aid: 'Primeiros socorros', stealth: 'Furtividade', fitness: 'Condicionamento', cook: 'Culinária' };
-export const OBJ_NAMES: Record<string, string> = { geladeira: 'Geladeira', armario: 'Armário', fogao: 'Fogão', pia: 'Pia da cozinha', mesa: 'Mesa', cadeira: 'Cadeira', cama: 'Cama', guarda: 'Guarda-roupa', comoda: 'Cômoda', vaso: 'Vaso sanitário', pia_b: 'Pia do banheiro', banheira: 'Banheira', sofa: 'Sofá', tv: 'Televisão', estante: 'Estante', prateleira: 'Prateleira', balcao: 'Balcão', caixa: 'Caixote', bomba: 'Bomba de combustível', carro: 'Carro abandonado', poco: 'Poço', banco: 'Banco da igreja', altar: 'Altar', maca: 'Maca hospitalar', armario_med: 'Armário de remédios', armario_pol: 'Armário de armas', mesa_escritorio: 'Escrivaninha', carteira: 'Carteira escolar', feno: 'Fardo de feno', trator: 'Trator', lixeira: 'Lixeira', fogueira: 'Fogueira' };
+export const OBJ_NAMES: Record<string, string> = { geladeira: 'Geladeira', armario: 'Armário', fogao: 'Fogão', pia: 'Pia da cozinha', mesa: 'Mesa', cadeira: 'Cadeira', cama: 'Cama', guarda: 'Guarda-roupa', comoda: 'Cômoda', vaso: 'Vaso sanitário', pia_b: 'Pia do banheiro', banheira: 'Banheira', sofa: 'Sofá', tv: 'Televisão', estante: 'Estante', prateleira: 'Prateleira', balcao: 'Balcão', caixa: 'Caixote', bomba: 'Bomba de combustível', carro: 'Carro abandonado', onibus: 'Ônibus abandonado', poco: 'Poço', banco: 'Banco da igreja', altar: 'Altar', maca: 'Maca hospitalar', armario_med: 'Armário de remédios', armario_pol: 'Armário de armas', mesa_escritorio: 'Escrivaninha', carteira: 'Carteira escolar', feno: 'Fardo de feno', trator: 'Trator', lixeira: 'Lixeira', fogueira: 'Fogueira' };
 const RADIO = [
   '📻 “…aqui é a rádio comunitária… se alguém estiver ouvindo, evitem o centro da cidade…”',
   '📻 “…o hospital foi tomado. Repito: não vão ao hospital…”',

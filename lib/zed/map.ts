@@ -25,7 +25,7 @@ function vnoise(x: number, y: number, s: number) {
 }
 export const fbm = (x: number, y: number, s: number) => vnoise(x, y, s) * 0.6 + vnoise(x * 2.1, y * 2.1, s + 7) * 0.3 + vnoise(x * 4.3, y * 4.3, s + 13) * 0.1;
 
-export type ObjType = 'geladeira' | 'armario' | 'fogao' | 'pia' | 'mesa' | 'cadeira' | 'cama' | 'guarda' | 'comoda' | 'vaso' | 'pia_b' | 'banheira' | 'sofa' | 'tv' | 'estante' | 'prateleira' | 'balcao' | 'caixa' | 'bomba' | 'carro' | 'poco' | 'banco' | 'altar' | 'maca' | 'armario_med' | 'armario_pol' | 'mesa_escritorio' | 'carteira' | 'feno' | 'trator' | 'lixeira' | 'fogueira' | 'bau' | 'cama_imp' | 'coletor' | 'horta' | 'estacas';
+export type ObjType = 'geladeira' | 'armario' | 'fogao' | 'pia' | 'mesa' | 'cadeira' | 'cama' | 'guarda' | 'comoda' | 'vaso' | 'pia_b' | 'banheira' | 'sofa' | 'tv' | 'estante' | 'prateleira' | 'balcao' | 'caixa' | 'bomba' | 'carro' | 'poco' | 'banco' | 'altar' | 'maca' | 'armario_med' | 'armario_pol' | 'mesa_escritorio' | 'carteira' | 'feno' | 'trator' | 'lixeira' | 'fogueira' | 'bau' | 'cama_imp' | 'coletor' | 'horta' | 'estacas' | 'onibus';
 export interface Obj { id: number; x: number; y: number; w: number; h: number; type: ObjType; loot?: string; solid: boolean; color?: string; rot?: number; water?: boolean; fire?: boolean; gas?: boolean; bed?: boolean; wood?: boolean; grow?: number; built?: boolean }
 export interface Building { id: number; x: number; y: number; w: number; h: number; kind: string; name: string; roof: string; prefab?: number; rot?: number }
 /** prédios prontos do kit da cidade (largura x profundidade em tiles) */
@@ -342,6 +342,22 @@ export function generate(seed: number, ver = 1): GameMap {
     let ok = true; for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (get(i, j) !== T.ROAD || objAt[idx(i, j)] >= 0) ok = false;
     if (ok) addObj({ x, y, w, h, type: 'carro', solid: true, loot: 'porta_malas', color: R.pick(CAR), rot: vert ? 1 : 0, gas: R.chance(0.4) });
     if (ok && R.chance(0.3)) spawns.push({ x: x + 1, y: y + 1, w: 1 });
+  }
+  // ônibus abandonados atravessados nas avenidas (sem usar o sorteio principal, para não mudar o resto do mapa)
+  if (ver >= 3) {
+    let placed = 0;
+    for (let k = 0; k < 40 && placed < 5; k++) {
+      const vert = hash(k, 7, seed + 91) < 0.5; const rr = hash(k, 8, seed + 91);
+      const L = 10, W2 = 2;
+      const x = vert ? vRoads[Math.floor(hash(k, 9, seed + 91) * vRoads.length)] + (rr < 0.5 ? 0 : 1) : X0 + 4 + Math.floor(rr * (X1 - X0 - 16));
+      const y = vert ? Y0 + 4 + Math.floor(hash(k, 10, seed + 91) * (Y1 - Y0 - 16)) : hRoads[Math.floor(hash(k, 9, seed + 91) * hRoads.length)] + (hash(k, 11, seed + 91) < 0.5 ? 0 : 1);
+      const w = vert ? W2 : L, h = vert ? L : W2;
+      let ok = true; for (let j = y - 1; j < y + h + 1 && ok; j++) for (let i = x; i < x + w && ok; i++) { const t0 = get(i, j); if ((j >= y && j < y + h && t0 !== T.ROAD) || objAt[idx(i, j)] >= 0) ok = false; }
+      if (!ok) continue;
+      addObj({ x, y, w, h, type: 'onibus', solid: true, loot: 'porta_malas', rot: vert ? 1 : 0, color: ['#c9b46a', '#d8d4c8', '#6f8fa8', '#b85a3c'][placed % 4] });
+      for (let q = 0; q < 3; q++) spawns.push({ x: x + w / 2 + (hash(k, q, 5) - 0.5) * 4, y: y + h / 2 + (hash(q, k, 6) - 0.5) * 4, w: 2 });
+      placed++;
+    }
   }
   // zumbis nas ruas e na mata
   for (let k = 0; k < 160; k++) spawns.push({ x: R.int(X0, X1), y: R.int(Y0, Y1), w: 1 });

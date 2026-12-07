@@ -64,7 +64,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
   const [storySeen, setStorySeen] = useState(-1);
   const storySeenRef = useRef(-1); storySeenRef.current = storySeen;
   const autoRun = useRef(false);
-  const stepAcc = useRef(0);
+  const stepAcc = useRef(0); const moodAcc = useRef(0); const lastChase = useRef(0);
   const touch = useRef(typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
   const keys = useRef(new Set<string>());
   const attackHeld = useRef(false);
@@ -136,15 +136,16 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
         world.attack();
       }
       const storyOpen = storySeenRef.current !== world.story.show && ((world.story.show >= 0 && world.story.show < CHAPTERS.length) || (world.story.show === 99 && !!world.story.ended));
-      if ((load3 === 'ok' || load3 === 'fail') && !(storyOpen && world.role === 'solo')) world.update(dt);
+      if ((load3 === 'ok' || load3 === 'fail') && !(storyOpen && world.role === 'solo')) { let sdt = dt; if (world.hitStop > 0) { world.hitStop -= dt; sdt = dt * 0.12; } world.update(sdt); }
       net?.tick(dt);
       // sons
+      if (p) { moodAcc.current += dt; if (moodAcc.current > 0.5) { moodAcc.current = 0; let ch = 0; for (const z of world.zeds.values()) if (z.st === 'chase' && z.target === p.id && Math.hypot(z.x - p.x, z.y - p.y) < 22) ch++; const now = performance.now(); if (ch > 0) lastChase.current = now; const night = lightLevel(world.time) < 0.3; audio.music.set(p.dead ? 'none' : ch >= 5 || (ch >= 2 && p.hp < 35) ? 'terror' : ch > 0 || now - lastChase.current < 12000 ? 'tensao' : 'calma'); void night; } audio.music.tick(dt); }
       if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : s.k === 'alarm' ? 60 : 26))); }
       world.sounds = [];
       // passos do jogador conforme o chão
       if (p && p.moving && !p.dead) {
         stepAcc.current += dt; const iv = p.run ? 0.31 : p.sneak ? 0.62 : 0.46;
-        if (stepAcc.current > iv) { stepAcc.current = 0; const t = world.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))]; const surf = t === T.WOOD || t === T.BRIDGE ? 'wood' : t === T.CARPET ? 'carpet' : t === T.GRASS || t === T.DIRT || t === T.FIELD || t === T.CROPS || t === T.SAND ? 'grass' : 'concrete'; audio.play(`step_${surf}`, p.sneak ? 0.12 : p.run ? 0.42 : 0.28); }
+        if (stepAcc.current > iv) { stepAcc.current = 0; const t = world.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))]; const surf = t === T.WOOD ? 'wood' : t === T.BRIDGE ? 'metal' : t === T.CARPET ? 'carpet' : t === T.DIRT || t === T.SAND || t === T.PARKING ? 'gravel' : t === T.FIELD || t === T.CROPS ? 'mud' : t === T.GRASS ? 'grass' : 'concrete'; audio.play(`step_${surf}`, p.sneak ? 0.12 : p.run ? 0.42 : 0.28); }
       }
       const c = cv.current; const v = v3.current; const c3 = cv3.current;
       if (v && c3) {
@@ -356,14 +357,14 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
                   <div className="space-y-2 p-1">
                     <div className="flex items-center"><p className="text-[20px] font-bold">Pausa</p><button onClick={closePanel} className="ml-auto grid h-8 w-8 place-items-center rounded-full bg-white/10 text-[14px]">✕</button></div>
                     {net && <p className="text-[12.5px] text-white/60">{net.peer ? `Jogando com ${net.peer.name} · você é ${net.role === 'host' ? 'o anfitrião' : 'convidado'}` : 'Esperando seu par entrar… (o jogo continua rodando)'}</p>}
-                    <button onClick={() => { audio.on = !audio.on; refresh(); }} className="w-full rounded-2xl bg-white/10 py-2.5 text-[14px] font-semibold">Som: {audio.on ? 'ligado' : 'desligado'}</button>
+                    <div className="grid grid-cols-2 gap-2"><button onClick={() => { audio.on = !audio.on; refresh(); }} className="rounded-2xl bg-white/10 py-2.5 text-[14px] font-semibold">Som: {audio.on ? 'ligado' : 'desligado'}</button><button onClick={() => { audio.music.on = !audio.music.on; try { localStorage.setItem('zed:music', audio.music.on ? '1' : '0'); } catch { /* */ } refresh(); }} className="rounded-2xl bg-white/10 py-2.5 text-[14px] font-semibold">Música: {audio.music.on ? 'ligada' : 'desligada'}</button></div>
                     <div className="rounded-2xl bg-white/[0.06] p-2"><p className="px-1 pb-1.5 text-[12px] font-semibold text-white/55">Gráficos</p><div className="grid grid-cols-4 gap-1.5">{([[-1, '2D'], [0, 'Leve'], [1, 'Médio'], [2, 'Alto']] as const).map(([q, l]) => <button key={q} onClick={() => { try { localStorage.setItem('zed:q', String(q)); } catch { /* */ } setLoad3(0); setQuality(q); }} className={cn('rounded-xl py-2 text-[13px] font-semibold', quality === q ? 'bg-amber-500 text-black' : 'bg-white/10')}>{l}</button>)}</div><p className="px-1 pt-1.5 text-[11px] text-white/40">Se o celular esquentar ou travar, use Leve.</p></div>
                     <button onClick={() => { onSave(true); onExit(); }} className="w-full rounded-2xl bg-amber-500 py-2.5 text-[15px] font-bold text-black">Salvar e sair</button>
                     <details className="rounded-2xl bg-white/[0.05] p-3 text-[12px] leading-relaxed text-white/60">
                       <summary className="font-bold text-white/80">Como jogar</summary>
                       <p className="mt-1">Arraste à esquerda para andar; ⚔️ ataca (segure para continuar); 🏃 corre; 🥷 agacha; a barra de baixo troca de arma ou liga a lanterna; os botões dourados mostram o que dá para fazer perto de você.</p>
                       <p className="mt-1">Teclado: WASD anda, Shift corre, mouse mira, clique/Espaço ataca, E interage, R recarrega, F lanterna, C agacha, I itens, M mapa, roda do mouse dá zoom.</p>
-                      <p className="mt-1">Créditos 3D e som: Quaternius e Kenney (CC0); prédios abandonados por vinish.dev (CC BY 4.0); animações do zumbi, carro sedan e móveis via OpenGameArt (CC0); muscle car por Julius, sofá por Snabisch, geladeira e fogão por Justin Nichol (CC BY 3.0); tiros por Michel Baradari e Mike Koenig, gemidos do pacote “Zombie Groan” (OpenGameArt), cachorro e alarme de carro via SoundBible (CC BY 3.0); vento, corvos e rosnados da Mixkit.</p>
+                      <p className="mt-1">Créditos 3D e som: Quaternius e Kenney (CC0); prédios abandonados por vinish.dev (CC BY 4.0); animações do zumbi, carro sedan e móveis via OpenGameArt (CC0); muscle car por Julius, sofá por Snabisch, geladeira e fogão por Justin Nichol (CC BY 3.0); tiros por Michel Baradari e Mike Koenig, gemidos do pacote “Zombie Groan” (OpenGameArt), cachorro e alarme de carro via SoundBible (CC BY 3.0); vento, corvos, rosnados e portas da Mixkit; madeira e passos de Pompei2, qubodup, avas_ter e HaelDB (OpenGameArt); músicas “Windswept”, “I Can Feel it Coming” e “The Dread” de Kevin MacLeod (incompetech.com, CC BY 4.0).</p>
                       <p className="mt-1">Barulho atrai zumbis (tiros muito!). Barrique portas e janelas com martelo, tábuas e pregos. Mordida é fatal; arranhões e cortes podem infectar.</p>
                     </details>
                   </div>

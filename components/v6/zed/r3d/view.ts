@@ -14,7 +14,45 @@ const YAW = Math.PI / 4;
 interface ChunkRec { g: THREE.Group; doors: Map<number, { o: THREE.Group; k: string }>; wins: Map<number, { o: THREE.Group; k: string }> }
 interface ActorRec { a: Actor; seen: number; lx: number; ly: number; sp: number; label?: THREE.Sprite; dying?: number; dx: number; dy: number; moving: boolean }
 
+/* gotas de sangue e faíscas: partículas instanciadas com gravidade */
+class Particles {
+  max = 500; im: THREE.InstancedMesh; p = new Float32Array(this.max * 3); v = new Float32Array(this.max * 3); life = new Float32Array(this.max); size = new Float32Array(this.max); n = 0; m = new THREE.Matrix4(); c = new THREE.Color();
+  constructor(scene: THREE.Scene) {
+    const g = new THREE.IcosahedronGeometry(1, 1);
+    this.im = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 }), this.max); this.im.count = 0; this.im.frustumCulled = false; scene.add(this.im);
+  }
+  spawn(x: number, y: number, z: number, dx: number, dz: number, n: number, kind: 'blood' | 'spark') {
+    for (let k = 0; k < n; k++) {
+      const i = this.n < this.max ? this.n++ : Math.floor(Math.random() * this.max);
+      const sp = kind === 'spark' ? 3 + Math.random() * 3 : 1.2 + Math.random() * 3.2;
+      const a = Math.atan2(dz, dx) + (Math.random() - 0.5) * (dx || dz ? 1.6 : 6.3);
+      this.p[i * 3] = x + (Math.random() - 0.5) * 0.15; this.p[i * 3 + 1] = y + (Math.random() - 0.5) * 0.2; this.p[i * 3 + 2] = z + (Math.random() - 0.5) * 0.15;
+      this.v[i * 3] = Math.cos(a) * sp; this.v[i * 3 + 1] = 0.5 + Math.random() * 2.6; this.v[i * 3 + 2] = Math.sin(a) * sp;
+      this.life[i] = kind === 'spark' ? 0.25 + Math.random() * 0.2 : 1.6 + Math.random() * 1.2; this.size[i] = kind === 'spark' ? -0.01 : 0.01 + Math.random() * 0.022;
+      this.c.set(kind === 'spark' ? 0xffd27a : Math.random() < 0.5 ? 0x5e0606 : 0x7a0c0c); this.im.setColorAt(i, this.c);
+    }
+    if (this.im.instanceColor) this.im.instanceColor.needsUpdate = true;
+  }
+  update(dt: number) {
+    let j = 0;
+    for (let i = 0; i < this.n; i++) {
+      this.life[i] -= dt; if (this.life[i] <= 0) continue;
+      const o = i * 3; let y = this.p[o + 1];
+      if (y > 0.015) { this.v[o + 1] -= 11 * dt; this.p[o] += this.v[o] * dt; y += this.v[o + 1] * dt; this.p[o + 2] += this.v[o + 2] * dt; if (y <= 0.015) { y = 0.015; this.v[o] = this.v[o + 2] = 0; } this.p[o + 1] = y; }
+      // compacta o vetor
+      if (j !== i) { for (let q = 0; q < 3; q++) { this.p[j * 3 + q] = this.p[o + q]; this.v[j * 3 + q] = this.v[o + q]; } this.life[j] = this.life[i]; this.size[j] = this.size[i]; if (this.im.instanceColor) { this.im.getColorAt(i, this.c); this.im.setColorAt(j, this.c); } }
+      const sz = Math.abs(this.size[j]); const ground = this.p[j * 3 + 1] <= 0.016;
+      const k = Math.min(1, this.life[j] * 2);
+      this.m.makeScale(sz * (ground ? 1.8 : 1) * k, sz * (ground ? 0.25 : 1) * k, sz * (ground ? 1.8 : 1) * k).setPosition(this.p[j * 3], this.p[j * 3 + 1], this.p[j * 3 + 2]);
+      this.im.setMatrixAt(j, this.m); j++;
+    }
+    this.n = j; this.im.count = j; this.im.instanceMatrix.needsUpdate = true; if (this.im.instanceColor) this.im.instanceColor.needsUpdate = true;
+    (this.im.material as THREE.MeshStandardMaterial).emissive.setRGB(0, 0, 0);
+  }
+}
+
 export class View3D {
+  parts!: Particles;
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; spot: THREE.SpotLight; fill: THREE.PointLight; fireLights: THREE.PointLight[] = [];
   B: Builder; chunks = new Map<number, ChunkRec>(); roofs = new Map<number, THREE.Group>(); pending: number[] = [];
@@ -39,6 +77,7 @@ export class View3D {
     this.scene.add(this.sun, this.sun.target);
     this.spot = new THREE.SpotLight(0xfff1d6, 0, 17, 0.58, 0.55, 1.3); this.fill = new THREE.PointLight(0xffe9c8, 0, 6.5, 1.6); this.scene.add(this.fill); this.spot.castShadow = quality >= 2; this.spot.shadow.mapSize.set(512, 512); this.spot.shadow.bias = -0.002;
     this.scene.add(this.spot, this.spot.target);
+    this.parts = new Particles(this.scene);
     for (let i = 0; i < (quality >= 2 ? 4 : 2); i++) { const l = new THREE.PointLight(0xff8a3a, 0, 9, 1.4); this.fireLights.push(l); this.scene.add(l); }
     this.B = new Builder(A, w.m, quality);
     // sangue no chão
@@ -168,6 +207,9 @@ export class View3D {
     const ch = Math.cos(ELEV) * this.dist, cv = Math.sin(ELEV) * this.dist;
     const off = new THREE.Vector3(Math.sin(YAW) * ch, cv, Math.cos(YAW) * ch);
     this.camera.position.copy(this.camTarget).add(off);
+    if (w.shakeReq > 0) { this.shake = Math.max(this.shake, w.shakeReq); w.shakeReq = 0; }
+    if (w.fx.length) { for (const f of w.fx) if (Math.hypot(f.x - me.x, f.y - me.y) < 30) this.parts.spawn(f.x, f.h, f.y, f.dx, f.dy, f.n, f.k); w.fx.length = 0; }
+    this.parts.update(dt);
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 3); this.camera.position.x += (Math.random() - 0.5) * this.shake * 0.3; this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.3; }
     this.camera.lookAt(this.camTarget);
     this.curShift += (this.shiftPx - this.curShift) * Math.min(1, dt * 8);

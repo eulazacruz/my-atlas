@@ -100,7 +100,7 @@ export class Builder {
     const bg = new THREE.IcosahedronGeometry(0.55, 1); const pa = bg.getAttribute('position'); for (let i = 0; i < pa.count; i++) { const s = 0.8 + hash(i, 3, 9) * 0.4; pa.setXYZ(i, pa.getX(i) * s, Math.max(-0.1, pa.getY(i) * s * 0.8) + 0.4, pa.getZ(i) * s); } bg.computeVertexNormals(); this.bushGeo = bg;
     for (const g of [A.furn, A.cars]) if (g) for (const node of g.scene.children) {
       node.updateMatrixWorld(true); const parts: { geo: THREE.BufferGeometry; mat: THREE.Material; mtx: THREE.Matrix4 }[] = [];
-      node.traverse((n) => { const me = n as THREE.Mesh; if (!me.isMesh) return; const ms = Array.isArray(me.material) ? me.material : [me.material]; parts.push({ geo: me.geometry, mat: ms[0], mtx: me.matrixWorld.clone() }); });
+      node.traverse((n) => { const me = n as THREE.Mesh; if (!me.isMesh) return; const ms = Array.isArray(me.material) ? me.material : [me.material]; const mt = g === A.cars ? patchCarve(ms[0].clone(), 'car' + node.name + ms[0].name) : ms[0]; parts.push({ geo: me.geometry, mat: mt, mtx: me.matrixWorld.clone() }); });
       this.models[node.name] = { parts, size: new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()) };
     }
     this.doorProto = A.city.scene.getObjectByName('Door_1') ?? null;
@@ -321,6 +321,16 @@ export class Builder {
       case 'armario_med': B('solid', 0.1, fl, 0.1, 0.9, 1.8, 0.9, C('#e0e0da')); B('solid', 0.45, 1.2, 0.88, 0.55, 1.5, 0.92, C('#b22')); break;
       case 'armario_pol': B('metalwall', 0.1, fl, 0.1, 0.9, 1.9, 0.9, C('#4a5560'), 1); break;
       case 'carro': case 'trator': this.car(bag, o, r); break;
+      case 'onibus': {
+        const md = this.models['bus'];
+        if (md && this.cur) {
+          const yaw = (o.rot ? Math.PI / 2 : 0) + (r(7) < 0.5 ? Math.PI : 0) + (r(8) - 0.5) * 0.12;
+          const c = new THREE.Color(o.color ?? '#c9b46a').multiplyScalar(1.15);
+          const m = new THREE.Matrix4().compose(new THREE.Vector3(o.x + o.w / 2, 0.02, o.y + o.h / 2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw), new THREE.Vector3(1, 1, 1));
+          let list = this.cur.get('bus'); if (!list) { list = []; this.cur.set('bus', list); } list.push({ m, c });
+        } else bag.get('solid').box(o.x + 0.1, 0.3, o.y + 0.1, o.x + o.w - 0.1, 2.6, o.y + o.h - 0.1, 1, [0.6, 0.55, 0.4]);
+        break;
+      }
       case 'bau': B('planks', 0.12, 0, 0.2, 0.88, 0.55, 0.8, C('#a07850'), 1); B('solid', 0.1, 0.55, 0.18, 0.9, 0.62, 0.82, C('#5a4028')); B('solid', 0.45, 0.35, 0.79, 0.55, 0.48, 0.83, C('#888')); break;
       case 'cama_imp': B('planks', 0.05, 0, 0.1, 0.95, 0.3, 0.9, C('#9a8060'), 1); B('fabric', 0.1, 0.3, 0.15, 0.9, 0.42, 0.85, C('#6a5a4a')); B('fabric', 0.15, 0.42, 0.2, 0.4, 0.5, 0.8, C('#d8d0c0')); break;
       case 'coletor': B('planks', 0.2, 0, 0.2, 0.8, 0.7, 0.8, C('#8a7050'), 1); B('water', 0.25, 0.55, 0.25, 0.75, 0.71, 0.75); B('fabric', 0.05, 1.3, 0.05, 0.95, 1.33, 0.95, C('#5a6a7a')); for (const [a, b] of [[0.05, 0.05], [0.88, 0.05], [0.05, 0.88], [0.88, 0.88]]) B('wood', a, 0, b, a + 0.07, 1.3, b + 0.07, C('#6a4a30')); break;

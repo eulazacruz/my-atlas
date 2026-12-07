@@ -9,6 +9,7 @@ import type { ZAssets } from './assets';
 import { Builder, carve, CH, WALL_H } from './build';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CAR_LEN } from '@/lib/zed/vehicles';
+import { PEOPLE_F, PEOPLE_M } from './assets';
 
 const ELEV = 0.8; // ~46°
 const YAW = Math.PI / 4;
@@ -340,7 +341,7 @@ export class View3D {
       if (n.fac === 'hostil' && !vis(n.x, n.y)) continue;
       const key = 'n' + n.id; seen.add(key);
       const r = this.getActor(key, n.look.body);
-      r.a.setLook(n.look.body === 'm' && [...n.id].reduce((h, c) => h * 31 + c.charCodeAt(0), 7) % 3 === 0 ? { ...n.look, skin3d: 'alan' } : n.look);
+      { const h = Math.abs([...n.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)); const l = n.look.body === 'f' ? PEOPLE_F : [...PEOPLE_M, 'alan']; r.a.setLook(n.look.skin3d ? n.look : { ...n.look, skin3d: l[h % l.length] }); }
       r.a.setGear({ bag: n.fac === 'grupo' || n.fac === 'hostil' ? (n.id.length % 3 === 0 ? 'mochilamilitar' : n.id.length % 3 === 1 ? 'mochila' : null) : null, vest: n.fac === 'hostil' && n.id.length % 2 === 0 });
       const def = n.weapon ? ITEMS[n.weapon] : null; r.a.setWeapon(n.weapon);
       const sm = this.smooth(r, n.x, n.y, dt);

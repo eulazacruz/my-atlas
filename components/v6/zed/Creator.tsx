@@ -34,6 +34,8 @@ export function Preview({ look, size = 180, weapon }: { look: Look; size?: numbe
 export function Creator({ initial, onDone, onCancel }: { initial?: Partial<CharSpec>; onDone: (c: CharSpec) => void; onCancel?: () => void }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [look, setLook] = useState<Look>(initial?.look ?? DEFAULT_LOOK);
+  const FIG_M: [string, string][] = [['casual_m', 'Casual'], ['executivo', 'Executivo'], ['operario', 'Operário'], ['soldado', 'Soldado'], ['alan', 'Alan'], ['classico', 'Personalizado']];
+  const FIG_F: [string, string][] = [['casual_f', 'Casual'], ['executiva', 'Executiva'], ['medica', 'Médica'], ['corredora', 'Corredora'], ['classico', 'Personalizado']];
   const [prof, setProf] = useState(initial?.prof ?? 'policial');
   const [traits, setTraits] = useState<string[]>(initial?.traits ?? []);
   const set = (o: Partial<Look>) => setLook((l) => ({ ...l, ...o }));
@@ -51,9 +53,12 @@ export function Creator({ initial, onDone, onCancel }: { initial?: Partial<CharS
           <H>Nome</H>
           <input value={name} onChange={(e) => setName(e.target.value.slice(0, 18))} placeholder="Como seu sobrevivente se chama?" className="w-full rounded-2xl bg-white/10 px-4 py-3 text-[16px] outline-none placeholder:text-white/35" />
           <H>Corpo</H>
-          <div className="flex gap-2">{(['m', 'f'] as const).map((b) => <button key={b} onClick={() => set({ body: b, beard: b === 'm' ? look.beard : false })} className={cn('flex-1 rounded-full py-2 text-[14px] font-semibold', look.body === b ? 'bg-amber-500 text-black' : 'bg-white/10')}>{b === 'm' ? 'Masculino' : 'Feminino'}</button>)}</div>
+          <div className="flex gap-2">{(['m', 'f'] as const).map((b) => <button key={b} onClick={() => set({ body: b, beard: b === 'm' ? look.beard : false, skin3d: undefined })} className={cn('flex-1 rounded-full py-2 text-[14px] font-semibold', look.body === b ? 'bg-amber-500 text-black' : 'bg-white/10')}>{b === 'm' ? 'Masculino' : 'Feminino'}</button>)}</div>
         </div>
       </div>
+      <H>Personagem</H>
+      <div className="flex flex-wrap gap-1.5">{(look.body === 'f' ? FIG_F : FIG_M).map(([k, l]) => <button key={k} onClick={() => set({ skin3d: k })} className={cn('rounded-full px-3 py-1.5 text-[13px] font-semibold', (look.skin3d ?? (look.body === 'f' ? 'casual_f' : 'casual_m')) === k ? 'bg-amber-500 text-black' : 'bg-white/10')}>{l}</button>)}</div>
+      {look.skin3d === 'classico' && <>
       <H>Pele</H>
       <div className="flex flex-wrap gap-3">{SKINS.map((c, i) => <Sw key={c} c={c} on={look.skin === i} onClick={() => set({ skin: i })} />)}</div>
       <H>Cabelo</H>
@@ -68,6 +73,7 @@ export function Creator({ initial, onDone, onCancel }: { initial?: Partial<CharS
       <div className="mt-3 flex flex-wrap gap-1.5">{BOTTOMS.map(([k, l]) => <button key={k} onClick={() => set({ bottom: k })} className={cn('rounded-full px-3 py-1.5 text-[13px] font-semibold', (look.bottom ?? 'calca') === k ? 'bg-amber-500 text-black' : 'bg-white/10')}>{l}</button>)}</div>
       <H>Calçado</H>
       <div className="flex flex-wrap gap-3">{SHOES.map((c) => <Sw key={c} c={c} on={(look.shoes ?? SHOES[0]) === c} onClick={() => set({ shoes: c })} />)}</div>
+      </>}
       <H>Profissão antes do fim do mundo</H>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {PROFS.map((p) => (

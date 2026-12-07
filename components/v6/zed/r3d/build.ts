@@ -26,7 +26,7 @@ export function patchCarve(m: THREE.Material, key = '', wall = false) {
   { vec2 d = vWP.xz - uPl.xz; float al = dot(d, uCd); float pr = length(d - al*uCd);
     float h = vWP.y - uPl.y;
     float r = uCr + max(al,0.0)*0.35;
-    if (h > 0.6 && al > -0.8 && !(uIn > 0.5 && ${wall ? 'true' : 'false'}) && al < 40.0 && pr < r) { float e = smoothstep(r, r-0.35, pr); float dd = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715)))); if (dd < e) discard; }
+    if (h > ${wall ? '0.6' : '1.05'} && al > ${wall ? '-0.8' : '0.45'} && !(uIn > 0.5 && ${wall ? 'true' : 'false'}) && al < 40.0 && pr < r) { float e = smoothstep(r, r-0.22, pr); float dd = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715)))); if (dd < e) discard; }
     ${wall ? 'if (uIn > 0.5 && h > 1.25 && length(d) < 16.0) discard;' : ''} }`);
   };
   const k0 = m.customProgramCacheKey?.bind(m);
@@ -114,7 +114,7 @@ export class Builder {
     setCarModels((n) => !!this.models[n]);
     this.doorProto = A.city.scene.getObjectByName('Door_1') ?? null;
     this.prefabs = PREFABS.map((p) => (p.src === 'ruins' ? A.ruins?.scene : A.city.scene)?.getObjectByName(p.name) ?? null);
-    for (const pf of this.prefabs) pf?.traverse((n) => { const me = n as THREE.Mesh; if (me.isMesh) { const ms = Array.isArray(me.material) ? me.material : [me.material]; ms.forEach((x) => patchCarve(x, 'pf' + x.name)); } });
+    for (const pf of this.prefabs) pf?.traverse((n) => { const me = n as THREE.Mesh; if (me.isMesh) { const ms = Array.isArray(me.material) ? me.material : [me.material]; ms.forEach((x) => { x.side = THREE.DoubleSide; patchCarve(x, 'pf' + x.name); }); } });
   }
 
   t(x: number, y: number) { return inb(x, y) ? this.m.tiles[idx(x, y)] : T.GRASS; }
@@ -447,14 +447,29 @@ export class Builder {
   }
 
   /* ── porta (folha que gira) ── */
+  doorParts: { geo: THREE.BufferGeometry; mat: THREE.Material }[][] | null = null;
+  /** folha de porta de madeira com almofadas e maçaneta (externa mais escura) */
+  doorLeaf(exterior: boolean) {
+    if (!this.doorParts) {
+      const mk = (base: string) => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const c = cv.getContext('2d')!; c.fillStyle = base; c.fillRect(0, 0, 128, 256); for (let i = 0; i < 40; i++) { c.strokeStyle = `rgba(30,15,5,${0.08 + Math.random() * 0.18})`; c.lineWidth = 1 + Math.random() * 2; c.beginPath(); const x = Math.random() * 128; c.moveTo(x, 0); c.bezierCurveTo(x + Math.random() * 8 - 4, 90, x + Math.random() * 8 - 4, 170, x + Math.random() * 6 - 3, 256); c.stroke(); } for (let i = 0; i < 500; i++) { c.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`; c.fillRect(Math.random() * 128, Math.random() * 256, 2, 2); } const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return patchCarve(new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 }), 'door' + base, false); };
+      const knob = patchCarve(new THREE.MeshStandardMaterial({ color: 0xb8a070, roughness: 0.3, metalness: 0.85 }), 'doorknob', false);
+      this.doorParts = ['#7a5232', '#a98a62'].map((base) => {
+        const mat = mk(base); const parts: THREE.BufferGeometry[] = [];
+        const slab = new THREE.BoxGeometry(0.96, 2.12, 0.05); slab.translate(-0.5, 1.07, 0); parts.push(slab);
+        for (const [y, h] of [[0.32, 0.62], [1.12, 0.85]] as const) for (const x of [-0.72, -0.28]) for (const z of [0.028, -0.028]) { const b = new THREE.BoxGeometry(0.3, h, 0.012); b.translate(x, y + h / 2, z); parts.push(b); }
+        const merged = mergeGeometries(parts.map((g) => g.toNonIndexed()), false)!;
+        const k = new THREE.SphereGeometry(0.035, 10, 8); const k2 = k.clone(); k.translate(-0.88, 1.0, 0.06); k2.translate(-0.88, 1.0, -0.06);
+        return [{ geo: merged, mat }, { geo: mergeGeometries([k.toNonIndexed(), k2.toNonIndexed()], false)!, mat: knob }];
+      });
+    }
+    const g = new THREE.Group(); for (const p of this.doorParts[exterior ? 0 : 1]) g.add(new THREE.Mesh(p.geo, p.mat)); return g;
+  }
   door(x: number, y: number, exterior: boolean) {
-    const ww = (a: number, b: number) => this.isWallish(a, b) || this.t(a, b) === T.WOODWALL;
+    const ww = (a: number, b: number) => this.isWallish(a, b) || this.t(a, b) === T.WOODWALL || (this.prefabTile(a, b) && this.t(a, b) === T.WALL);
     const along = ww(x - 1, y) || ww(x + 1, y) || !(ww(x, y - 1) || ww(x, y + 1));
     const pivot = new THREE.Group();
     if (along) pivot.position.set(x + 1, 0.0, y + 0.5); else { pivot.position.set(x + 0.5, 0, y + 1); pivot.rotation.y = -Math.PI / 2; }
-    let leaf: THREE.Object3D;
-    if (exterior && this.doorProto) { leaf = this.doorProto.clone(); leaf.scale.set(1, 1, 0.9); }
-    else { leaf = new THREE.Mesh(new THREE.BoxGeometry(0.98, 2.15, 0.05), this.mats.wood); leaf.position.set(-0.5, 1.08, 0); }
+    const leaf = this.doorLeaf(exterior);
     leaf.traverse((n) => { if ((n as THREE.Mesh).isMesh) { (n as THREE.Mesh).castShadow = true; } });
     const hinge = new THREE.Group(); hinge.add(leaf); pivot.add(hinge); pivot.userData.hinge = hinge;
     const bars = new THREE.Group(); bars.position.x = -0.5; pivot.add(bars); pivot.userData.bars = bars;

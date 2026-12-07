@@ -8,6 +8,9 @@ for (const [s, t] of [['Left', 'l'], ['Right', 'r']]) {
   Object.assign(MAP, { [s + 'Shoulder']: 'clavicle_' + t, [s + 'Arm']: 'upperarm_' + t, [s + 'ForeArm']: 'lowerarm_' + t, [s + 'Hand']: 'hand_' + t, [s + 'UpLeg']: 'thigh_' + t, [s + 'Leg']: 'calf_' + t, [s + 'Foot']: 'foot_' + t, [s + 'ToeBase']: 'ball_' + t });
   for (let k = 1; k <= 3; k++) for (const [a, b] of [['Thumb', 'thumb'], ['Index', 'index'], ['Middle', 'middle'], ['Ring', 'ring'], ['Pinky', 'pinky']]) MAP[`${s}Hand${a}${k}`] = `${b}_0${k}_${t}`;
 }
+// esqueleto simples (17 ossos) dos personagens novos
+Object.assign(MAP, { Chest: 'spine_03' });
+for (const [s, t] of [['L', 'l'], ['R', 'r']]) Object.assign(MAP, { [`UpperArm_${s}`]: 'upperarm_' + t, [`LowerArm_${s}`]: 'lowerarm_' + t, [`Hand_${s}`]: 'hand_' + t, [`UpperLeg_${s}`]: 'thigh_' + t, [`LowerLeg_${s}`]: 'calf_' + t, [`Foot_${s}`]: 'foot_' + t });
 /** "mixamorig:LeftArm_12" → "LeftArm" */
 const clean = (n: string) => n.replace(/^mixamorig[:_]?/, '').replace(/_\d+$/, '');
 const findSkinned = (o: THREE.Object3D) => { let r: THREE.SkinnedMesh | null = null; o.traverse((n) => { if (!r && (n as THREE.SkinnedMesh).isSkinnedMesh) r = n as THREE.SkinnedMesh; }); return r as THREE.SkinnedMesh | null; };
@@ -33,15 +36,19 @@ export class LiveRig {
   private hip: { t: THREE.Bone; s: THREE.Bone; sp: THREE.Vector3; tp: THREE.Vector3; k: number } | null = null;
   private frame: THREE.Object3D;
   ok = false;
-  constructor(src: THREE.Object3D, frame: THREE.Object3D, sourceSkinned: THREE.SkinnedMesh) {
+  constructor(src: THREE.Object3D, frame: THREE.Object3D, sourceSkinned: THREE.SkinnedMesh, zombie = false) {
     this.frame = frame;
     const model = SkeletonUtils.clone(src); this.root.add(model); frame.add(this.root);
-    model.traverse((n) => { const me = n as THREE.Mesh; if (!me.isMesh) return; me.castShadow = true; me.frustumCulled = false; const ms = (Array.isArray(me.material) ? me.material : [me.material]).map((m) => { const c = (m as THREE.MeshStandardMaterial).clone(); this.mats.push(c); return c; }); me.material = Array.isArray(me.material) ? ms : ms[0]; });
+    model.traverse((n) => { const me = n as THREE.Mesh; if (!me.isMesh) return; me.castShadow = true; me.frustumCulled = false; const ms = (Array.isArray(me.material) ? me.material : [me.material]).map((m) => { const c = (m as THREE.MeshStandardMaterial).clone(); this.mats.push(c);
+      // zumbi: pele acinzentada e esverdeada, roupa encardida
+      if (zombie && c.color) { if (/skin|face|body/i.test(c.name)) c.color.multiply(new THREE.Color(0.62, 0.7, 0.55)); else c.color.multiplyScalar(0.62); c.roughness = Math.min(1, (c.roughness ?? 0.8) + 0.15); }
+      return c; }); me.material = Array.isArray(me.material) ? ms : ms[0]; });
     const tSk = findSkinned(model); if (!tSk) return;
     const sBones = new Map(sourceSkinned.skeleton.bones.map((b) => [b.name, b]));
     let sB = bindIn(sourceSkinned, frame); let tB = restIn(tSk, frame);
     // altura e direção: o modelo novo é girado e escalado para coincidir com o do jogo
-    const tByName = new Map(tSk.skeleton.bones.map((b) => [clean(b.name), b]));
+    const tByName = new Map<string, THREE.Bone>(); for (const b of tSk.skeleton.bones) { const ue = MAP[clean(b.name)]; if (ue) { tByName.set(ue, b); tByName.set(clean(b.name), b); } }
+    for (const [a, b] of [['LeftUpLeg', 'thigh_l'], ['RightUpLeg', 'thigh_r'], ['Head', 'Head'], ['Hips', 'pelvis'], ['LeftFoot', 'foot_l']]) if (!tByName.has(a) && tByName.has(b)) tByName.set(a, tByName.get(b)!);
     const g = (m: Map<THREE.Bone, { p: THREE.Vector3 }>, b?: THREE.Bone) => (b ? m.get(b)?.p : undefined);
     const sl = g(sB, sBones.get('thigh_l')), sr = g(sB, sBones.get('thigh_r')), tl = g(tB, tByName.get('LeftUpLeg')), tr = g(tB, tByName.get('RightUpLeg'));
     const sh = g(sB, sBones.get('Head')), shp = g(sB, sBones.get('pelvis')), th = g(tB, tByName.get('Head')), thp = g(tB, tByName.get('Hips'));
@@ -55,12 +62,19 @@ export class LiveRig {
     tB = restIn(tSk, frame); sB = bindIn(sourceSkinned, frame);
     // ossos em ordem de hierarquia
     const order: THREE.Bone[] = []; tSk.skeleton.bones[0].parent?.traverse((n) => { if ((n as THREE.Bone).isBone) order.push(n as THREE.Bone); });
+    const corr = new Map<THREE.Bone, THREE.Quaternion>();
     for (const t of order) {
       const sn = MAP[clean(t.name)]; const s = sn ? sBones.get(sn) : undefined; const tb = tB.get(t), sb = s ? sB.get(s) : undefined;
       if (!s || !tb || !sb) continue;
-      // delta: rotação atual da fonte × inversa da bind da fonte × bind do alvo
-      this.pairs.push({ t, s, d: sb.q.clone().invert().multiply(tb.q) });
-      if (clean(t.name) === 'Hips') this.hip = { t, s, sp: sb.p.clone(), tp: tb.p.clone(), k: 1 };
+      // alinha a direção do osso do modelo com a do esqueleto do jogo na pose de repouso (corrige pose em T × pose em A)
+      let C: THREE.Quaternion | undefined;
+      const tc = t.children.find((c) => (c as THREE.Bone).isBone && MAP[clean(c.name)] && sBones.get(MAP[clean(c.name)])) as THREE.Bone | undefined;
+      if (tc && !['pelvis', 'Head'].includes(sn!)) { const sc = sBones.get(MAP[clean(tc.name)])!; const tp = tB.get(tc)?.p, sp = sB.get(sc)?.p; if (tp && sp) { const dt = tp.clone().sub(tb.p).normalize(), ds = sp.clone().sub(sb.p).normalize(); if (dt.lengthSq() > 0.5 && ds.lengthSq() > 0.5) C = new THREE.Quaternion().setFromUnitVectors(dt, ds); } }
+      if (!C) { let p = t.parent; while (p && !corr.has(p as THREE.Bone)) p = p.parent; C = p ? corr.get(p as THREE.Bone)!.clone() : new THREE.Quaternion(); }
+      corr.set(t, C);
+      // delta: rotação atual da fonte × inversa da bind da fonte × (correção × bind do alvo)
+      this.pairs.push({ t, s, d: sb.q.clone().invert().multiply(C).multiply(tb.q) });
+      if (MAP[clean(t.name)] === 'pelvis') this.hip = { t, s, sp: sb.p.clone(), tp: tb.p.clone(), k: 1 };
     }
     this.ok = this.pairs.length > 10;
   }

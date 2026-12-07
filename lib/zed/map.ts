@@ -39,6 +39,31 @@ export const PREFABS: { name: string; w: number; h: number; src: 'city' | 'ruins
   { name: 'boarded-up-house', w: 11, h: 12, src: 'ruins', label: 'Casa lacrada' },
 ];
 const V3_ORDER = [0, 3, 4, 1, 5, 6, 2, 7, 8];
+/** grade de colisão de cada prédio pronto (gerada a partir do modelo 3D): '#' parede, '.' livre */
+const PREFAB_GRID: Record<string, string[]> = { 'Building_Large_2': ["#####################", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#...................#", "#########.###########"], 'Building_Medium_2_001': ["###############", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#######.#######"], 'Building_Small_1': ["#############", "#############", "#############", "#############", "#############", "#############", "#############", "#############", "#############", "#############", "#############", "#############", "#############", "......###....", "......#.#...."], 'abandoned-factory': ["###################...", "##................####", "##................####", "##................#.##", "##................#...", "##................#...", "##................#...", "##................#...", "##................#...", "##................#...", "##................#...", "###################...", "###################...", "......................", "......................"], 'abandoned-apartment-block': ["###############", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "#.............#", "###############", "...............", "..............."], 'abandoned-school': ["#####################", "#####################", "#####################", "#####################", "#####################", "#####################", "#####################", "#####################", "#####################", "#####################", "#####################", ".#.####.########..##.", "........#...#........", "........#...#........", "................#...."], 'derelict-warehouse': [".................", "#################", "#...............#", "#...............#", "#...............#", "#...............#", "#...............#", "#...............#", "#...............#", "#...............#", "#...............#", "#...............#", "#...............#", "#################", "..###............", "..###............", "..###............", "...##............"], 'abandoned-gas-station': [".......#.........", "..######.........", "..##...#.........", "..##...#.........", "..#######.....#..", "..#######.....#..", "........##...#...", ".................", ".......###....#..", ".......##...###..", ".................", "...............#."], 'abandoned-diner': ["...#############", "...#############", "...#..........##", "...#..........##", "...#..........##", "...#############", "...############.", ".#..............", ".#.............."], 'abandoned-storefront': ["#########", "#########", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#########", ".###.####", "##.......", "##......."], 'collapsed-shack': [".#####..", "##...#..", "##...#..", ".#####..", ".#####..", "........"], 'boarded-up-house': ["...........", ".##########", ".##########", ".#.......##", ".#.......##", ".#.......##", ".#.......##", ".#.......##", ".##########", "..########.", "...........", ".##..###..."] };
+/** porta de entrada (primeira coordenada vira porta; as seguintes viram piso) e piso interno, para os prédios que dá para entrar */
+const PREFAB_DOOR: Record<string, { door: [number, number][]; floor: number }> = {
+  'collapsed-shack': { door: [[2, 4]], floor: 4 }, 'boarded-up-house': { door: [[5, 9], [5, 8]], floor: 4 },
+  'abandoned-diner': { door: [[15, 3], [14, 3]], floor: 5 }, 'abandoned-storefront': { door: [[4, 10]], floor: 5 },
+};
+/** ocupa o terreno do prédio pronto: paredes onde o modelo tem parede, calçada em volta e piso por dentro */
+function stampPrefab(pf: { name: string; w: number; h: number }, x: number, y: number, id: number, set: (i: number, j: number, t: number) => void, bld: Int16Array | Int32Array | number[], doors: Map<number, DoorState>, locked: boolean) {
+  const g = PREFAB_GRID[pf.name];
+  if (!g) { for (let j = y; j < y + pf.h; j++) for (let i = x; i < x + pf.w; i++) { set(i, j, T.WALL); bld[idx(i, j)] = id; } return [] as [number, number][]; }
+  // o que é alcançável a partir da borda é área externa; o resto é interior
+  const out = new Set<number>(); const q: [number, number][] = [];
+  for (let j = 0; j < pf.h; j++) for (let i = 0; i < pf.w; i++) if ((i === 0 || j === 0 || i === pf.w - 1 || j === pf.h - 1) && g[j][i] === '.') { out.add(j * pf.w + i); q.push([i, j]); }
+  while (q.length) { const [i, j] = q.pop()!; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = i + a, nj = j + b; if (ni < 0 || nj < 0 || ni >= pf.w || nj >= pf.h || g[nj][ni] !== '.' || out.has(nj * pf.w + ni)) continue; out.add(nj * pf.w + ni); q.push([ni, nj]); } }
+  const D = PREFAB_DOOR[pf.name]; const inner: [number, number][] = [];
+  for (let j = 0; j < pf.h; j++) for (let i = 0; i < pf.w; i++) {
+    const X = x + i, Y = y + j; bld[idx(X, Y)] = id;
+    if (g[j][i] === '#') set(X, Y, T.WALL);
+    else if (out.has(j * pf.w + i)) set(X, Y, T.CONCRETE);
+    else if (D) { set(X, Y, D.floor); inner.push([X, Y]); } else set(X, Y, T.WALL);
+  }
+  if (D) D.door.forEach(([i, j], k) => { if (k === 0) { set(x + i, y + j, T.DOOR); doors.set(idx(x + i, y + j), { open: false, locked, hp: 90, bar: 0 }); } else { set(x + i, y + j, D.floor); inner.push([x + i, y + j]); } });
+  return inner;
+}
 export interface DoorState { open: boolean; locked: boolean; hp: number; bar: number; bhp?: number; broken?: boolean }
 export interface WinState { broken: boolean; bar: number; hp: number; bhp?: number }
 export interface Zone { x: number; y: number; w: number; h: number; name: string }
@@ -210,7 +235,7 @@ export function generate(seed: number, ver = 1): GameMap {
     blocks.push({ x, y, w, h, d: Math.hypot(x + w / 2 - cx, y + h / 2 - cy) });
   }
   blocks.sort((p, q) => p.d - q.d);
-  let si = 0; let street = 0; let prefabs = 0;
+  let si = 0; let street = 0; let prefabs = 0; const prefabInner: [number, string, [number, number][]][] = [];
   const PREDIOS = ['Edifício Atlântico', 'Hotel Central', 'Edifício São Paulo', 'Banco do Povo', 'Edifício Aurora', 'Prédio da Prefeitura', 'Edifício Esperança'];
   for (const bk of blocks) {
     const special = si < specials.length && (bk.d < 70 || R.chance(0.15)) ? specials[si++] : null;
@@ -250,7 +275,7 @@ export function generate(seed: number, ver = 1): GameMap {
       const x = bk.x + Math.floor((bk.w - pf.w) / 2), y = bk.y + Math.floor((bk.h - pf.h) / 2);
       const id = buildings.length;
       buildings.push({ id, x, y, w: pf.w, h: pf.h, kind: 'predio', name: pf.label ?? PREDIOS[(prefabs - 1) % PREDIOS.length], roof: '#333', prefab: k, rot: 0 });
-      for (let j = y; j < y + pf.h; j++) for (let i = x; i < x + pf.w; i++) { set(i, j, T.WALL); bld[idx(i, j)] = id; }
+      if (ver >= 3) prefabInner.push([id, pf.name, stampPrefab(pf, x, y, id, set, bld, doors, hash(x, y, 3) < 0.25)]); else for (let j = y; j < y + pf.h; j++) for (let i = x; i < x + pf.w; i++) { set(i, j, T.WALL); bld[idx(i, j)] = id; }
       for (let q = 0; q < 4; q++) spawns.push({ x: bk.x + R.f() * bk.w, y: q % 2 ? bk.y - 0.5 : bk.y + bk.h + 0.5, w: 2 });
       continue;
     }
@@ -262,7 +287,7 @@ export function generate(seed: number, ver = 1): GameMap {
       if (ver >= 3 && lw >= 9 && lh >= 7 && R.chance(0.07)) { // barraco desabado
         const pf = PREFABS[10]; const x = x0 + Math.floor((lw - pf.w) / 2), y = y0 + Math.floor((lh - pf.h) / 2); const id = buildings.length;
         buildings.push({ id, x, y, w: pf.w, h: pf.h, kind: 'predio', name: pf.label!, roof: '#333', prefab: 10, rot: 0 });
-        for (let j = y; j < y + pf.h; j++) for (let i = x; i < x + pf.w; i++) { set(i, j, T.WALL); bld[idx(i, j)] = id; }
+        prefabInner.push([id, pf.name, stampPrefab(pf, x, y, id, set, bld, doors, false)]);
         continue;
       }
       if (R.chance(0.08)) { // terreno baldio / pracinha
@@ -358,6 +383,24 @@ export function generate(seed: number, ver = 1): GameMap {
       for (let q = 0; q < 3; q++) spawns.push({ x: x + w / 2 + (hash(k, q, 5) - 0.5) * 4, y: y + h / 2 + (hash(q, k, 6) - 0.5) * 4, w: 2 });
       placed++;
     }
+  }
+  // móveis com coisas dentro dos prédios prontos onde dá para entrar (no fim, para não mexer na numeração dos outros objetos)
+  for (const [bid, name, inner] of prefabInner) {
+    const want: [string, string][] = name === 'abandoned-diner' ? [['geladeira', 'geladeira'], ['balcao', 'mercado'], ['armario', 'armario_cozinha']] : name === 'abandoned-storefront' ? [['prateleira', 'mercado'], ['prateleira', 'mercado'], ['balcao', 'caixa']] : name === 'boarded-up-house' ? [['guarda', 'guarda_roupa'], ['comoda', 'comoda'], ['armario', 'armario_cozinha'], ['estante', 'estante']] : [['comoda', 'caixa'], ['estante', 'estante']];
+    const free = (i: number, j: number) => inner.some(([a, b]) => a === i && b === j) && objAt[idx(i, j)] < 0 && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => get(i + a, j + b) === T.DOOR);
+    const wallNext = (i: number, j: number) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => get(i + a, j + b) === T.WALL);
+    let k = 0;
+    for (const [type, loot] of want) {
+      for (let tries = 0; tries < 40; tries++) {
+        const c = inner[Math.floor(hash(bid, k * 41 + tries, seed + 77) * inner.length)]; if (!c) break; const [i, j] = c;
+        const two = type === 'guarda' || type === 'balcao' || type === 'prateleira'; const hor = !(free(i, j + 1) && !free(i + 1, j));
+        const w = two && hor ? 2 : 1, h = two && !hor ? 2 : 1;
+        let ok = wallNext(i, j); for (let b = j; b < j + h && ok; b++) for (let a = i; a < i + w && ok; a++) if (!free(a, b)) ok = false;
+        if (!ok) continue; addObj({ x: i, y: j, w, h, type: type as ObjType, solid: true, loot }); break;
+      }
+      k++;
+    }
+    void bid;
   }
   // zumbis nas ruas e na mata
   for (let k = 0; k < 160; k++) spawns.push({ x: R.int(X0, X1), y: R.int(Y0, Y1), w: 1 });

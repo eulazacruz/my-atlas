@@ -6,6 +6,7 @@ import { CLOTHES, HAIRS, SKINS, type Look, type ZType } from '@/lib/zed/data';
 import type { ZAssets } from './assets';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { LiveRig } from './liverig';
+import { PEOPLE_F, PEOPLE_M } from './assets';
 
 export type Look3 = Look;
 
@@ -160,7 +161,7 @@ export class Actor {
   root = new THREE.Group(); model: THREE.Object3D; mixer: THREE.AnimationMixer; bones: Record<string, THREE.Bone> = {};
   body: THREE.SkinnedMesh; u: Record<string, THREE.IUniform>; acts = new Map<string, THREE.AnimationAction>();
   base = ''; once: THREE.AnimationAction | null = null; deathPlayed = false; aimW = 0; hairObj: THREE.Object3D[] = []; weaponId: string | null = null; weaponObj: THREE.Object3D | null = null;
-  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; zv = 0; lastHit = 0; wasAlert = false; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0; torchW = 0; rig: LiveRig | null = null; rigKey = ''; amp: string | null = null; thin = 1; tall = 1; limp = 0;
+  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; zv = 0; lastHit = 0; wasAlert = false; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0; torchW = 0; rig: LiveRig | null = null; rigKey = 'none'; amp: string | null = null; thin = 1; tall = 1; limp = 0;
   constructor(public A: ZAssets, public sex: 'm' | 'f') {
     const src = sex === 'm' ? A.m : A.f;
     this.model = skClone(src.scene);
@@ -184,7 +185,11 @@ export class Actor {
   /* ── aparência ── */
   setLook(look: Look3, zombie?: { type: ZType; seed: number }) {
     const key = JSON.stringify([look, zombie?.type, zombie?.seed]); if (key === this.key) return; this.key = key;
-    { const zs = zombie ? ((zombie.seed * 2654435761) >>> 0) % 100 : 100; const want = look.skin3d ?? (zombie && look.body === 'f' && zombie.type === 'walker' && zs < 30 ? 'zf2' : ''); this.setSkin(want); }
+    { const zs = zombie ? ((zombie.seed * 2654435761) >>> 0) % 100 : 100; const list = look.body === 'f' ? PEOPLE_F : PEOPLE_M;
+      let want = '', zt = false;
+      if (zombie) { if (look.body === 'f' && zombie.type === 'walker' && zs < 25) want = 'zf2'; else if (zombie.type !== 'armored' && zombie.type !== 'bloated' && zs >= 25 && zs < 80) { want = list[zs % list.length]; zt = true; } }
+      else want = look.skin3d === 'classico' ? '' : look.skin3d ?? list[0];
+      this.setSkin(want, zt); }
     const u = this.u;
     (u.uSkin.value as THREE.Color).copy(skinMul(SKINS[look.skin] ?? SKINS[2]));
     (u.uShirt.value as THREE.Color).set(look.shirt); (u.uPants.value as THREE.Color).set(look.pants); (u.uShoes.value as THREE.Color).set(look.shoes ?? '#1c1814');
@@ -231,11 +236,11 @@ export class Actor {
     this.zv = zombie ? zombie.seed % 4 === 0 ? 1 : zombie.seed % 4 === 1 ? 2 : 0 : 0;
     void head;
   }
-  setSkin(name: string) {
-    if (name === this.rigKey) return; this.rigKey = name;
+  setSkin(name: string, zombie = false) {
+    if (name + zombie === this.rigKey) return; this.rigKey = name + zombie;
     this.rig?.dispose(); this.rig = null;
     const src = name ? this.A.skins?.[name]?.scene : null;
-    if (src) { const r = new LiveRig(src, this.model, this.body); if (r.ok) this.rig = r; else r.dispose(); }
+    if (src) { const r = new LiveRig(src, this.model, this.body, zombie); if (r.ok) this.rig = r; else r.dispose(); }
     this.body.visible = !this.rig; for (const h of this.hairObj) h.visible = !this.rig; for (const e of this.extra) e.visible = !this.rig;
   }
   /** prende um objeto num osso, num referencial alinhado ao corpo (frente +Z, esquerda +X, cima +Y) */

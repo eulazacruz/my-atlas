@@ -83,15 +83,18 @@ function makeProcTex() {
   return { grass, dirt, sand, field, wood, carpet, plaster, planks, splat, flame, lines };
 }
 
+/** personagens realistas: chave usada no visual → nó dentro de people.glb */
+export const PEOPLE_NODES: Record<string, string> = { executivo: 'p_business-man', casual_m: 'p_casual-man', operario: 'p_construction-worker', soldado: 'p_soldier', executiva: 'p_business-woman', casual_f: 'p_casual-woman', medica: 'p_doctor', corredora: 'p_runner-woman' };
+export const PEOPLE_M = ['casual_m', 'executivo', 'operario', 'soldado'], PEOPLE_F = ['casual_f', 'executiva', 'medica', 'corredora'];
 export interface ZAssets {
   m: GLTF; f: GLTF; hair: Record<string, GLTF>; clips: Record<string, THREE.AnimationClip>;
-  city: GLTF; trees: GLTF; guns: GLTF; ruins: GLTF | null; furn: GLTF | null; cars: GLTF | null; weap: GLTF | null; skins: Record<string, GLTF>;
+  city: GLTF; trees: GLTF; guns: GLTF; ruins: GLTF | null; furn: GLTF | null; cars: GLTF | null; weap: GLTF | null; skins: Record<string, { scene: THREE.Object3D }>;
   t: Record<string, THREE.Texture>;
 }
 let loading: Promise<ZAssets> | null = null;
 export const HAIR_FILES = ['Hair_SimpleParted', 'Hair_Buzzed', 'Hair_BuzzedFemale', 'Hair_Long', 'Hair_Buns', 'Hair_Beard', 'Eyebrows_Female', 'Eyebrows_Regular'];
 const TEX = ['brick', 'brick_n', 'concrete', 'concrete_n', 'asphalt', 'marble', 'roof', 'roof_n', 'trim', 'metal', 'decals'];
-const TOTAL_BYTES = 26e6;
+const TOTAL_BYTES = 27.5e6;
 
 /** Carrega tudo uma vez; onProgress recebe 0..1 */
 export function loadZedAssets(onProgress?: (p: number) => void): Promise<ZAssets> {
@@ -101,7 +104,8 @@ export function loadZedAssets(onProgress?: (p: number) => void): Promise<ZAssets
     try { await caches.delete('vivalo-zed-v1'); await caches.delete('vivalo-zed-v2'); } catch { /* */ }
     const [m, f, city, trees, guns, animBuf, ruins] = await Promise.all([glb('m.glb', add), glb('f.glb', add), glb('city.glb', add), glb('trees.glb', add), glb('guns.glb', add), fetchBuf('anims.json', add), glb('ruins.glb', add).catch(() => null)]);
     const [furn, cars, weap] = await Promise.all([glb('furn.glb', add).catch(() => null), glb('cars.glb?v=3', add).catch(() => null), glb('weapons.glb', add).catch(() => null)]);
-    const skins: Record<string, GLTF> = {}; for (const [k, f] of [['zf2', 'zf2.glb'], ['alan', 'alan.glb']] as const) { const g = await glb(f, add).catch(() => null); if (g) skins[k] = g; }
+    const skins: Record<string, { scene: THREE.Object3D }> = {}; for (const [k, f] of [['zf2', 'zf2.glb'], ['alan', 'alan.glb']] as const) { const g = await glb(f, add).catch(() => null); if (g) skins[k] = g; }
+    { const ppl = await glb('people.glb', add).catch(() => null); if (ppl) for (const [k, n] of Object.entries(PEOPLE_NODES)) { const o = ppl.scene.getObjectByName(n); if (o) skins[k] = { scene: o }; } }
     const hair: Record<string, GLTF> = {};
     await Promise.all(HAIR_FILES.map(async (h) => { hair[h] = await glb(`${h}.glb`, add); }));
     const tl = await Promise.all(TEX.map((n) => tex(n, !n.endsWith('_n'), add)));

@@ -75,7 +75,7 @@ class Rain {
 }
 
 export class View3D {
-  parts!: Particles; rain!: Rain; bolt = 0; boltCd = 3; vehs = new Map<number, THREE.Object3D>(); driveZoom = 0;
+  parts!: Particles; rain!: Rain; bolt = 0; boltCd = 3; vehs = new Map<number, THREE.Object3D>(); driveZoom = 0; pr = 1; prMax = 1; perfT = 0; perfN = 0;
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; spot: THREE.SpotLight; fill: THREE.PointLight; fireLights: THREE.PointLight[] = [];
   B: Builder; chunks = new Map<number, ChunkRec>(); roofs = new Map<number, THREE.Group>(); pending: number[] = [];
@@ -89,7 +89,7 @@ export class View3D {
     const r = new THREE.WebGLRenderer({ canvas, antialias: quality >= 2, powerPreference: 'high-performance' });
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     r.shadowMap.enabled = quality >= 1; r.shadowMap.type = quality >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality >= 2 ? 1.75 : quality === 1 ? 1.25 : 1));
+    this.prMax = Math.min(window.devicePixelRatio || 1, quality >= 2 ? 1.75 : quality === 1 ? 1.25 : 1); this.pr = this.prMax; r.setPixelRatio(this.pr);
     this.renderer = r;
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 260);
     this.scene.fog = new THREE.Fog(0x1a1d20, 30, 95);
@@ -246,6 +246,9 @@ export class View3D {
   }
   frame(dt: number) {
     this.t += dt;
+    // resolução adaptativa: se o celular não aguenta, reduz a nitidez antes de perder fluidez
+    this.perfT += dt; this.perfN++;
+    if (this.perfT > 2.5) { const avg = this.perfT / this.perfN; this.perfT = 0; this.perfN = 0; const np = avg > 0.034 ? Math.max(0.55, this.pr - 0.15) : avg < 0.02 ? Math.min(this.prMax, this.pr + 0.1) : this.pr; if (Math.abs(np - this.pr) > 0.01) { this.pr = np; this.renderer.setPixelRatio(np); const sz = this.renderer.getSize(new THREE.Vector2()); this.renderer.setSize(sz.x, sz.y, false); } }
     const w = this.w; const me = w.P; if (!me) return;
     const light = lightLevel(w.time);
     // câmera

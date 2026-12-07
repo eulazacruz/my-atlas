@@ -68,7 +68,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
   const [storySeen, setStorySeen] = useState(-1);
   const storySeenRef = useRef(-1); storySeenRef.current = storySeen;
   const autoRun = useRef(false);
-  const stepAcc = useRef(0); const moodAcc = useRef(0); const lastChase = useRef(0);
+  const stepAcc = useRef(0); const moodAcc = useRef(0); const lastChase = useRef(0); const cues = useRef<{ id: number; ang: number; e: string; t: number }[]>([]); const cueId = useRef(0);
   const touch = useRef(typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
   const keys = useRef(new Set<string>());
   const attackHeld = useRef(false);
@@ -150,6 +150,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
       net?.tick(dt);
       // sons
       if (p) { moodAcc.current += dt; if (moodAcc.current > 0.5) { moodAcc.current = 0; let ch = 0; for (const z of world.zeds.values()) if (z.st === 'chase' && z.target === p.id && Math.hypot(z.x - p.x, z.y - p.y) < 22) ch++; const now = performance.now(); if (ch > 0) lastChase.current = now; const night = lightLevel(world.time) < 0.3; audio.music.set(p.dead ? 'none' : ch >= 5 || (ch >= 2 && p.hp < 35) ? 'terror' : ch > 0 || now - lastChase.current < 12000 ? 'tensao' : 'calma'); void night; } audio.music.tick(dt); { const v = p.drive != null ? world.vehicles.get(p.drive) : null; audio.setEngine(v ? Math.abs(v.sp) : -1); } if (moodAcc.current === 0) { const t0 = world.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))]; audio.setRain(world.weather().rain * (world.m.bld[idx(Math.floor(p.x), Math.floor(p.y))] >= 0 && t0 !== T.WALL ? 0.45 : 1)); } }
+      if (p) { const CUE: Record<string, string> = { gun: '💥', shotgun: '💥', rifle: '💥', alarm: '🚨', zscream: '🧟', groan: '🧟', glass: '🪟', bang: '🚪', woodbreak: '🪵', bite: '🩸', thunder: '⚡' }; for (const s of world.sounds) { const e = CUE[s.k]; const d = Math.hypot(s.x - p.x, s.y - p.y); if (e && d > 3 && d < (s.k === 'groan' ? 14 : 45) && !cues.current.some((c) => c.e === e && c.t > 1)) cues.current.push({ id: cueId.current++, ang: v3.current ? v3.current.screenAngle(s.x - p.x, s.y - p.y) : Math.atan2(s.y - p.y, s.x - p.x), e, t: 1.8 }); } for (const c of cues.current) c.t -= dt; cues.current = cues.current.filter((c) => c.t > 0).slice(-6); }
       if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : s.k === 'alarm' ? 60 : s.k === 'thunder' ? 200 : 26))); }
       world.sounds = [];
       // passos do jogador conforme o chão
@@ -294,6 +295,8 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
               <p className="mt-1 text-[12.5px] leading-snug text-white/80">{TUT_STEPS[hud.tut].text}</p>
             </div>
           )}
+          {/* pistas visuais de som: de onde vem o barulho */}
+          {cues.current.map((c) => <span key={c.id} className="pointer-events-none absolute left-1/2 top-1/2 text-[20px]" style={{ transform: `translate(-50%,-50%) translate(${Math.cos(c.ang) * 130}px, ${Math.sin(c.ang) * 130}px)`, opacity: Math.min(1, c.t) }}>{c.e}</span>)}
           {/* barra rápida de itens (centro, embaixo) */}
           {p && (
             <div className="absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-1/2 flex -translate-x-1/2 items-end gap-1.5 portrait:bottom-[112px]">

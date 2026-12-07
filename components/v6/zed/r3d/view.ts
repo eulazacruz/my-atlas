@@ -288,6 +288,9 @@ export class View3D {
       if (!near(p.x, p.y, 60)) continue; const key = 'p' + p.id; seen.add(key);
       const r = this.getActor(key, p.look.body);
       r.a.setLook(p.look as Look3);
+      { const has = (d: string) => p.inv.some((i, k) => i.d === d && (k === p.bag || p.wear.includes(k))); const handD = p.hand >= 0 ? p.inv[p.hand]?.d : null;
+        const long = p.inv.find((i, k) => k !== p.hand && isRifle(i.d))?.d ?? null; const pistol = p.inv.some((i, k) => k !== p.hand && (i.d === 'pistola' || i.d === 'revolver'));
+        r.a.setGear({ bag: p.bag >= 0 ? p.inv[p.bag]?.d ?? null : null, vest: has('colete'), helmet: has('capacete'), holster: pistol || handD === 'pistola' || handD === 'revolver', back: long }); }
       const it = p.hand >= 0 ? p.inv[p.hand] : null; const wep = it?.d ?? null; const def = wep ? ITEMS[wep] : null;
       r.a.setWeapon(wep && (def?.cat === 'gun' || def?.cat === 'melee') ? wep : p.flash ? 'lanterna' : null);
       const sm = this.smooth(r, p.x, p.y, dt, p.id === w.me); const sp = sm.sp;
@@ -302,6 +305,7 @@ export class View3D {
       const key = 'n' + n.id; seen.add(key);
       const r = this.getActor(key, n.look.body);
       r.a.setLook(n.look);
+      r.a.setGear({ bag: n.fac === 'grupo' || n.fac === 'hostil' ? (n.id.length % 3 === 0 ? 'mochilamilitar' : n.id.length % 3 === 1 ? 'mochila' : null) : null, vest: n.fac === 'hostil' && n.id.length % 2 === 0 });
       const def = n.weapon ? ITEMS[n.weapon] : null; r.a.setWeapon(n.weapon);
       const sm = this.smooth(r, n.x, n.y, dt);
       r.a.update(dt, { x: sm.x, y: sm.y, dir: n.dir, speed: sm.sp, run: n.run, weapon: n.weapon, gun: def?.cat === 'gun' && (!!n.target || n.shot > 0), swing: n.swing, shot: n.shot }, null);

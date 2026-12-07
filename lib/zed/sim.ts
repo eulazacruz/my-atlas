@@ -564,7 +564,7 @@ export class World {
         }
         let seenN: Npc | null = null;
         if (!seen) for (const n of people) { const d = Math.hypot(n.x - z.x, n.y - z.y); const sight = (light > 0.5 ? 12 : 5) * T0.sight; if ((d < sight || d < 2) && this.los(z.x, z.y, n.x, n.y)) { seenN = n; break; } }
-        if (seen) { if (z.st !== 'chase') this.sound(Math.random() < 0.45 ? 'zscream' : 'groan', z.x, z.y, 0.8); z.st = 'chase'; z.target = seen.id; z.tx = seen.x; z.ty = seen.y; z.last = 6; }
+        if (seen) { if (z.st !== 'chase') { const scream = Math.random() < 0.45; this.sound(scream ? 'zscream' : 'groan', z.x, z.y, 0.8); if (scream) for (const o of this.zeds.values()) if (o !== z && (o.st === 'idle' || o.st === 'wander') && Math.hypot(o.x - z.x, o.y - z.y) < 10) { o.st = 'invest'; o.tx = seen.x; o.ty = seen.y; } } z.st = 'chase'; z.target = seen.id; z.tx = seen.x; z.ty = seen.y; z.last = 6; }
         else if (seenN) { z.st = 'chase'; z.target = `n:${seenN.id}`; z.tx = seenN.x; z.ty = seenN.y; z.last = 6; }
         else if (z.st === 'chase') { z.last -= 0.4; if (z.last <= 0) { z.st = 'invest'; } }
         for (const n of this.noises) { const d = Math.hypot(n.x - z.x, n.y - z.y); if (d < n.r && z.st !== 'chase') { z.st = 'invest'; z.tx = n.x + (Math.random() - 0.5) * 2; z.ty = n.y + (Math.random() - 0.5) * 2; } }
@@ -573,7 +573,7 @@ export class World {
       }
       const oi = this.m.objAt[idx(Math.floor(z.x), Math.floor(z.y))]; const spike = oi >= 0 && this.m.objs[oi].type === 'estacas';
       if (spike) { z.hp -= dt * 12; if (z.hp <= 0) { this.damageZ(z, 1, 0, 0, 0, 0); continue; } }
-      const sp = T0.speed * (z.type === 'runner' && light < 0.5 ? 1.15 : 1) * (z.burn > 0 ? 1.3 : 1) * (spike ? 0.4 : 1);
+      const sp = T0.speed * (z.type === 'walker' ? 0.82 + ((z.seed * 7919) % 37) / 37 * 0.34 : 1) * (z.type === 'runner' && light < 0.5 ? 1.15 : 1) * (z.burn > 0 ? 1.3 : 1) * (spike ? 0.4 : 1);
       if (z.st === 'chase' && z.target?.startsWith('n:')) {
         const n = this.npcs.get(z.target.slice(2));
         if (!n || n.dead) { z.st = 'idle'; z.target = null; continue; }

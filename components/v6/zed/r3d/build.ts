@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { hash, idx, inb, MH, MW, PREFABS, T, type GameMap, type Obj } from '@/lib/zed/map';
 import type { ZAssets } from './assets';
+import { buildProps } from './props';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const CH = 16;
 export const WALL_H = 2.7;
@@ -98,9 +100,14 @@ export class Builder {
     this.leafMat = leafSrc ? (leafSrc.mat as THREE.Material).clone() : new THREE.MeshStandardMaterial({ color: 0x3a4a2a });
     (this.leafMat as THREE.MeshStandardMaterial).color?.set(0x6a7a4c); patchCarve(this.leafMat, 'bush');
     const bg = new THREE.IcosahedronGeometry(0.55, 1); const pa = bg.getAttribute('position'); for (let i = 0; i < pa.count; i++) { const s = 0.8 + hash(i, 3, 9) * 0.4; pa.setXYZ(i, pa.getX(i) * s, Math.max(-0.1, pa.getY(i) * s * 0.8) + 0.4, pa.getZ(i) * s); } bg.computeVertexNormals(); this.bushGeo = bg;
-    for (const g of [A.furn, A.cars]) if (g) for (const node of g.scene.children) {
-      node.updateMatrixWorld(true); const parts: { geo: THREE.BufferGeometry; mat: THREE.Material; mtx: THREE.Matrix4 }[] = [];
-      node.traverse((n) => { const me = n as THREE.Mesh; if (!me.isMesh) return; const ms = Array.isArray(me.material) ? me.material : [me.material]; const mt = g === A.cars ? patchCarve(ms[0].clone(), 'car' + node.name + ms[0].name) : ms[0]; parts.push({ geo: me.geometry, mat: mt, mtx: me.matrixWorld.clone() }); });
+    const propRoot = new THREE.Group(); for (const [k, o] of Object.entries(buildProps())) { o.name = k; propRoot.add(o); }
+    for (const root of [A.furn?.scene, A.cars?.scene, propRoot]) if (root) for (const node of root.children) {
+      node.updateMatrixWorld(true);
+      // junta as peças do mesmo material numa só geometria (menos chamadas de desenho)
+      const by = new Map<THREE.Material, THREE.BufferGeometry[]>();
+      node.traverse((n) => { const me = n as THREE.Mesh; if (!me.isMesh) return; const ms = Array.isArray(me.material) ? me.material : [me.material]; let geo = me.geometry.clone().applyMatrix4(me.matrixWorld); if (geo.index) geo = geo.toNonIndexed(); for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a); if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2)); let l = by.get(ms[0]); if (!l) { l = []; by.set(ms[0], l); } l.push(geo); });
+      const parts: { geo: THREE.BufferGeometry; mat: THREE.Material; mtx: THREE.Matrix4 }[] = [];
+      for (const [mat, geos] of by) { const geo = geos.length > 1 ? mergeGeometries(geos, false) : geos[0]; if (!geo) continue; parts.push({ geo, mat: patchCarve(mat.clone(), 'mdl' + node.name + mat.name + parts.length), mtx: new THREE.Matrix4() }); }
       this.models[node.name] = { parts, size: new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()) };
     }
     this.doorProto = A.city.scene.getObjectByName('Door_1') ?? null;
@@ -277,7 +284,9 @@ export class Builder {
     const X = o.x, Z = o.y, W = o.w, D = o.h; const hor = W >= D;
     const B = (k: string, a: number, b: number, c: number, d: number, e: number, f: number, col = [1, 1, 1], s = 1) => bag.get(k).box(X + a, b, Z + c, X + d, e, Z + f, s, col);
     const fl = 0.08; const C = (h: string) => hex(h);
-    const MODEL: Partial<Record<string, [string, [number, number] | null, 'uniform' | 'stretch']>> = { geladeira: ['f_geladeira', [0, 1], 'uniform'], fogao: ['f_fogao', [0, 1], 'uniform'], cama: ['f_cama', [1, 0], 'stretch'], sofa: ['f_sofa', [1, 0], 'stretch'], estante: ['f_estante', [0, 1], 'stretch'], mesa: ['f_mesa', null, 'stretch'] };
+    const MODEL: Partial<Record<string, [string, [number, number] | null, 'uniform' | 'stretch']>> = { geladeira: ['f_geladeira', [0, 1], 'uniform'], fogao: ['f_fogao', [0, 1], 'uniform'], cama: ['f_cama', [1, 0], 'stretch'], sofa: ['f_sofa', [1, 0], 'stretch'], estante: ['f_estante', [0, 1], 'stretch'], mesa: ['f_mesa', null, 'stretch'],
+      vaso: ['p_vaso', [0, 1], 'uniform'], pia_b: ['p_pia_b', [0, 1], 'uniform'], pia: ['p_pia', [0, 1], 'uniform'], armario: ['p_armario', [0, 1], 'stretch'], guarda: ['p_guarda', [0, 1], 'stretch'], comoda: ['p_comoda', [0, 1], 'uniform'], banheira: ['p_banheira', [0, 1], 'stretch'], tv: ['p_tv', [0, 1], 'uniform'], balcao: ['p_balcao', [0, 1], 'stretch'], maca: ['p_maca', [0, 1], 'stretch'], armario_med: ['p_armario_med', [0, 1], 'uniform'], armario_pol: ['p_armario_pol', [0, 1], 'uniform'], mesa_escritorio: ['p_mesa_escritorio', [0, 1], 'stretch'], lixeira: ['p_lixeira', null, 'uniform'] };
+    if (o.type === 'prateleira' && this.models.p_prat0 && this.cur) { const hor = W >= D; const n = Math.max(1, Math.round(hor ? W : D)); for (let k = 0; k < n; k++) this.place(k % 2 ? 'p_prat1' : 'p_prat0', o, null, 'uniform', { len: 0.98, yaw: hor ? 0 : Math.PI / 2, cx: hor ? o.x + k + 0.5 : o.x + W / 2, cz: hor ? o.y + D / 2 : o.y + k + 0.5 }); return; }
     const mm = MODEL[o.type];
     if (mm && this.place(mm[0], o, mm[1], mm[2], o.type === 'mesa' ? { yaw: W >= D ? Math.PI / 2 : 0 } : {})) {
       if (o.type === 'mesa') { const hor2 = W >= D; for (const sgn of [-1, 1]) this.place('f_cadeira', o, null, 'uniform', { len: 0.95, yaw: hor2 ? (sgn > 0 ? Math.PI : 0) : (sgn > 0 ? -Math.PI / 2 : Math.PI / 2), cx: hor2 ? o.x + W / 2 : o.x + W / 2 + sgn * 0.75, cz: hor2 ? o.y + D / 2 + sgn * 0.75 : o.y + D / 2 }); }

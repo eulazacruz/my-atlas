@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CLOTHES, HAIRS, SKINS, type Look, type ZType } from '@/lib/zed/data';
 import type { ZAssets } from './assets';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export type Look3 = Look;
 
@@ -27,7 +28,7 @@ function ensureRegions(mesh: THREE.SkinnedMesh) {
 }
 
 const GLSL_COMMON = /* glsl */ `
-uniform vec3 uSkin; uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uShoes; uniform float uSleeve; uniform float uLegs; uniform float uZ; uniform float uSeed; uniform float uBlood; uniform float uHit;
+uniform vec3 uSkin; uniform vec3 uShirt; uniform vec3 uPants; uniform vec3 uShoes; uniform float uSleeve; uniform float uLegs; uniform float uZ; uniform float uSeed; uniform float uBlood; uniform float uHit; uniform float uDecay; uniform float uWound;
 varying float vReg; varying vec3 vOP;
 float zCloth(float r){ float k=floor(r+0.5);
   if(k==1.0||k==4.0||k==6.0) return 1.0;
@@ -46,7 +47,7 @@ function bodyMaterial(base: THREE.MeshStandardMaterial) {
   m.roughness = 0.7; m.metalness = 0;
   const u = {
     uSkin: { value: new THREE.Color(1, 1, 1) }, uShirt: { value: new THREE.Color() }, uPants: { value: new THREE.Color() }, uShoes: { value: new THREE.Color(0.05, 0.04, 0.035) },
-    uSleeve: { value: 1 }, uLegs: { value: 2 }, uZ: { value: 0 }, uSeed: { value: 0 }, uBlood: { value: 0 }, uHit: { value: 0 },
+    uSleeve: { value: 1 }, uLegs: { value: 2 }, uZ: { value: 0 }, uSeed: { value: 0 }, uBlood: { value: 0 }, uHit: { value: 0 }, uDecay: { value: 0 }, uWound: { value: 0 },
   };
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
@@ -65,7 +66,16 @@ function bodyMaterial(base: THREE.MeshStandardMaterial) {
     vec3 skin = diffuseColor.rgb * uSkin;
     if (uZ > 0.5) {
       float l = dot(skin, vec3(0.3,0.59,0.11));
-      skin = mix(skin, vec3(l*0.9, l*0.97, l*0.78), 0.88) * (0.42 + 0.22*zn(vOP*18.0 + uSeed));
+      // 0 = recém-transformado (pálido e roxo), 1 = podre (cinza-esverdeado), 2 = queimado (carbonizado)
+      vec3 fresh = vec3(l*1.0, l*0.86, l*0.88) * 0.85;
+      vec3 rot = vec3(l*0.82, l*0.95, l*0.7);
+      vec3 zs = uDecay < 1.0 ? mix(fresh, rot, uDecay) : mix(rot, vec3(0.05,0.04,0.035), smoothstep(0.35, 0.55, zn(vOP*9.0 + uSeed)) * (uDecay - 1.0));
+      skin = mix(skin, zs, 0.9) * (0.42 + 0.22*zn(vOP*18.0 + uSeed));
+      // veias escuras e manchas
+      skin *= 1.0 - 0.35 * smoothstep(0.62, 0.7, zn(vOP*vec3(40.,60.,40.) + uSeed*5.0)) * (1.0 - cl);
+      // feridas abertas: carne viva e úmida
+      float wd = smoothstep(0.75, 0.8, zn(vOP*vec3(7.,9.,7.) + uSeed*4.3)) * uWound;
+      skin = mix(skin, mix(vec3(0.045,0.004,0.004), vec3(0.12,0.012,0.01), zn(vOP*90.0)), wd);
       float torn = smoothstep(0.6, 0.68, zn(vOP*vec3(8.,5.,8.) + uSeed*3.1));
       cl *= 1.0 - torn;
       cc *= 0.55 + 0.25*zn(vOP*4.0 + uSeed);
@@ -75,6 +85,7 @@ function bodyMaterial(base: THREE.MeshStandardMaterial) {
     float b = zn(vOP*vec3(16.,10.,16.) + uSeed*1.7) * 0.6 + zn(vOP*5.0 + uSeed) * 0.4;
     col = mix(col, vec3(0.09,0.008,0.01), smoothstep(0.6,0.72,b) * uBlood);
     col = mix(col, vec3(1.0,0.85,0.8), uHit*0.6);
+    if (uZ > 0.5) { float wd2 = smoothstep(0.75, 0.8, zn(vOP*vec3(7.,9.,7.) + uSeed*4.3)) * uWound; col = mix(col, mix(vec3(0.045,0.004,0.004), vec3(0.11,0.01,0.01), zn(vOP*90.0)), wd2 * 0.85); }
     diffuseColor.rgb = col; gCl = cl;
   }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, gCl);')
@@ -146,7 +157,7 @@ export class Actor {
   root = new THREE.Group(); model: THREE.Object3D; mixer: THREE.AnimationMixer; bones: Record<string, THREE.Bone> = {};
   body: THREE.SkinnedMesh; u: Record<string, THREE.IUniform>; acts = new Map<string, THREE.AnimationAction>();
   base = ''; once: THREE.AnimationAction | null = null; deathPlayed = false; aimW = 0; hairObj: THREE.Object3D[] = []; weaponId: string | null = null; weaponObj: THREE.Object3D | null = null;
-  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; zv = 0; lastHit = 0; wasAlert = false; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0; torchW = 0;
+  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; zv = 0; lastHit = 0; wasAlert = false; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0; torchW = 0; amp: string | null = null; thin = 1; tall = 1; limp = 0;
   constructor(public A: ZAssets, public sex: 'm' | 'f') {
     const src = sex === 'm' ? A.m : A.f;
     this.model = skClone(src.scene);
@@ -175,7 +186,16 @@ export class Actor {
     (u.uShirt.value as THREE.Color).set(look.shirt); (u.uPants.value as THREE.Color).set(look.pants); (u.uShoes.value as THREE.Color).set(look.shoes ?? '#1c1814');
     u.uSleeve.value = look.top === 'regata' ? 0 : look.top === 'manga' || look.top === 'jaqueta' ? 2 : 1;
     u.uLegs.value = look.bottom === 'bermuda' ? 1 : 2;
-    u.uZ.value = zombie ? 1 : 0; u.uSeed.value = zombie ? (zombie.seed % 997) * 0.37 : 0; u.uBlood.value = zombie ? 0.9 : 0;
+    for (const bn of ['lowerarm_l', 'lowerarm_r']) this.bones[bn]?.scale.setScalar(1);
+    u.uZ.value = zombie ? 1 : 0; u.uSeed.value = zombie ? (zombie.seed % 997) * 0.37 : 0;
+    const zr = (n: number) => { const sd = zombie?.seed ?? 0; let h = (sd * 2246822519 + n * 3266489917) | 0; h = Math.imul(h ^ (h >>> 15), 2654435761); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+    u.uBlood.value = zombie ? 0.4 + zr(1) * 0.6 : 0;
+    u.uDecay.value = !zombie ? 0 : zombie.type === 'runner' ? zr(2) * 0.3 : zr(3) < 0.07 ? 1.6 + zr(4) * 0.4 : 0.25 + zr(2) * 0.75;
+    u.uWound.value = zombie ? (zr(5) < 0.55 ? 0.6 + zr(6) * 0.4 : 0) : 0;
+    this.amp = zombie && zombie.type !== 'armored' && zombie.type !== 'crawler' && zr(7) < 0.09 ? (zr(8) < 0.5 ? 'lowerarm_l' : 'lowerarm_r') : null;
+    this.thin = zombie && zombie.type !== 'bloated' ? 0.86 + zr(9) * 0.2 : 1;
+    this.tall = zombie ? 0.93 + zr(10) * 0.13 : 1;
+    this.limp = zombie && zombie.type === 'walker' && zr(11) < 0.3 ? 0.5 + zr(12) * 0.5 : 0;
     // cabelo
     for (const h of this.hairObj) h.removeFromParent(); this.hairObj = [];
     for (const e of this.extra) e.removeFromParent(); this.extra = [];
@@ -203,9 +223,53 @@ export class Actor {
       const g = new THREE.Group(); g.add(helm, visor); this.attachHead(g, 0.13, 0.01); this.extra.push(g);
       (u.uShirt.value as THREE.Color).set('#1f2833'); (u.uPants.value as THREE.Color).set('#1a1f26'); u.uSleeve.value = 2;
     }
-    const bl = zt === 'bloated' ? 1.18 : 1; this.model.scale.set(bl, 1, bl);
+    const bl = zt === 'bloated' ? 1.18 : this.thin; this.model.scale.set(bl * this.tall, this.tall, bl * this.tall);
     this.zv = zombie ? zombie.seed % 4 === 0 ? 1 : zombie.seed % 4 === 1 ? 2 : 0 : 0;
     void head;
+  }
+  /** prende um objeto num osso, num referencial alinhado ao corpo (frente +Z, esquerda +X, cima +Y) */
+  attachBone(bone: string, o: THREE.Object3D, pos: [number, number, number], list: THREE.Object3D[]) {
+    const b = this.bones[bone]; if (!b) return; const holder = new THREE.Group(); b.add(holder);
+    this.model.updateMatrixWorld(true); const bq = new THREE.Quaternion(); b.getWorldQuaternion(bq); const rq = new THREE.Quaternion(); this.model.getWorldQuaternion(rq);
+    holder.quaternion.copy(bq.invert().multiply(rq)); const sc = new THREE.Vector3(); b.getWorldScale(sc); holder.scale.set(1 / sc.x, 1 / sc.y, 1 / sc.z).multiplyScalar(this.model.scale.y);
+    o.position.set(...pos); holder.add(o); list.push(holder);
+    o.traverse((n) => { if ((n as THREE.Mesh).isMesh) (n as THREE.Mesh).castShadow = true; });
+  }
+  gearKey = ''; gearObjs: THREE.Object3D[] = [];
+  /** equipamento visível: mochila, colete, capacete, coldre e arma longa nas costas */
+  setGear(g: { bag?: string | null; vest?: boolean; helmet?: boolean; holster?: boolean; back?: string | null }) {
+    const key = JSON.stringify(g); if (key === this.gearKey) return; this.gearKey = key;
+    for (const o of this.gearObjs) o.removeFromParent(); this.gearObjs = [];
+    const fab = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92 });
+    const RB = (w: number, h: number, d: number, r: number, m: THREE.Material, p: [number, number, number], par: THREE.Object3D) => { const me = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), m); me.position.set(...p); par.add(me); return me; };
+    if (g.vest) {
+      const v = new THREE.Group(); const m = fab(0x1d2229);
+      RB(0.36, 0.36, 0.05, 0.02, m, [0, 0, 0.15], v); RB(0.36, 0.38, 0.05, 0.02, m, [0, 0.01, -0.13], v);
+      for (const x of [-0.1, 0.1]) RB(0.09, 0.1, 0.05, 0.015, fab(0x15181c), [x, -0.1, 0.19], v);
+      this.attachBone('spine_03', v, [0, 0.02, 0], this.gearObjs);
+    }
+    if (g.bag) {
+      const col = g.bag === 'mochilamilitar' ? 0x4b5a32 : g.bag === 'mochilagrande' ? 0xa4461e : 0x2a5aa8; const big = g.bag !== 'mochila';
+      const b = new THREE.Group(); const m = fab(col);
+      RB(0.32, big ? 0.5 : 0.38, 0.17, 0.06, m, [0, big ? -0.02 : 0.02, -0.21], b);
+      RB(0.24, 0.16, 0.08, 0.035, m, [0, -0.1, -0.32], b);
+      if (g.bag === 'mochilagrande') { const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 14), fab(0x2e5a3a)); roll.rotation.z = Math.PI / 2; roll.position.set(0, -0.3, -0.22); b.add(roll); }
+      for (const x of [-0.09, 0.09]) { RB(0.04, 0.3, 0.02, 0.008, fab(0x161616), [x, 0.02, 0.15], b); RB(0.04, 0.02, 0.3, 0.008, fab(0x161616), [x, 0.17, -0.01], b); }
+      this.attachBone('spine_03', b, [0, 0.02, 0], this.gearObjs);
+    }
+    if (g.helmet) {
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI / 1.85), new THREE.MeshStandardMaterial({ color: 0x3e4a2e, roughness: 0.85 })); h.scale.set(1, 0.9, 1.12);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.008, 6, 28), h.material); rim.rotation.x = Math.PI / 2; rim.scale.set(1, 1.12, 1);
+      const hg = new THREE.Group(); hg.add(h, rim); const hb = this.bones['Head']; if (hb) { this.attachBone('Head', hg, [0, 0.12, 0.0], this.gearObjs); }
+    }
+    if (g.holster) {
+      const h = new THREE.Group(); RB(0.06, 0.17, 0.11, 0.015, fab(0x14110e), [0, 0, 0], h); RB(0.045, 0.07, 0.04, 0.01, fab(0x0c0c0c), [0, 0.1, -0.03], h);
+      this.attachBone('thigh_r', h, [-0.11, -0.08, 0.0], this.gearObjs);
+    }
+    if (g.back && GUN_NODE[g.back]) {
+      const src = this.A.guns.scene.getObjectByName(GUN_NODE[g.back]);
+      if (src) { const o = src.clone(); o.scale.setScalar(0.12); const w = new THREE.Group(); w.add(o); o.rotation.set(0, 0, 0); w.rotation.set(0, 0, 0.85); this.attachBone('spine_03', w, [0, -0.02, g.bag ? -0.33 : -0.16], this.gearObjs); }
+    }
   }
   attachHead(o: THREE.Object3D, up: number, fwd: number) {
     // o osso Head aponta +Y para cima do pescoço; usa a orientação de bind para alinhar com o mundo
@@ -312,6 +376,11 @@ export class Actor {
     }
     this.u.uHit.value = Math.max(0, (s.hit ?? 0));
     this.mixer.update(dt);
+    if (zombie && !s.dead) {
+      if (this.amp) { const b = this.bones[this.amp]; if (b) b.scale.setScalar(0.02); }
+      // manco: quadril tomba para um lado e a perna arrasta
+      if (this.limp && s.speed > 0.1) { const sp = this.bones['spine_01']; if (sp) sp.rotateZ(0.16 * this.limp); const th = this.bones['thigh_l']; if (th) th.rotateX(-0.25 * this.limp); const pl = this.bones['pelvis']; if (pl) pl.rotateY(Math.sin(this.t * 3.2) * 0.12 * this.limp); }
+    }
     // mira procedural
     const aimTarget = s.gun && !s.sleeping && !s.busy ? 1 : 0;
     this.aimW += (aimTarget - this.aimW) * Math.min(1, dt * 10);
@@ -390,5 +459,15 @@ export function zombieLook(seed: number): Look3 {
   const R = (n: number) => { let h = (seed * 374761393 + n * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const tops = ['camiseta', 'manga', 'regata', 'jaqueta'] as const;
   const styles = ['curto', 'raspado', 'longo', 'rabo', 'careca', 'curto'] as const;
-  return { body: R(1) < 0.55 ? 'm' : 'f', skin: Math.floor(R(2) * SKINS.length), hair: Math.floor(R(3) * 6), hairStyle: styles[Math.floor(R(7) * styles.length)], beard: R(4) < 0.3, shirt: CLOTHES[Math.floor(R(5) * CLOTHES.length)], pants: CLOTHES[Math.floor(R(6) * CLOTHES.length)], top: tops[Math.floor(R(8) * 4)], bottom: R(9) < 0.2 ? 'bermuda' : 'calca' };
+  const base: Look3 = { body: R(1) < 0.55 ? 'm' : 'f', skin: Math.floor(R(2) * SKINS.length), hair: Math.floor(R(3) * 6), hairStyle: styles[Math.floor(R(7) * styles.length)], beard: R(4) < 0.3, shirt: CLOTHES[Math.floor(R(5) * CLOTHES.length)], pants: CLOTHES[Math.floor(R(6) * CLOTHES.length)], top: tops[Math.floor(R(8) * 4)], bottom: R(9) < 0.2 ? 'bermuda' : 'calca' };
+  // profissões de antes do fim: uniformes que contam quem eles eram
+  const a = R(20);
+  if (a < 0.08) return { ...base, shirt: '#2c3e5c', pants: '#1f2a3d', top: 'manga', bottom: 'calca', shoes: '#0d0d0d' }; // policial
+  if (a < 0.15) return { ...base, shirt: '#5fa8a0', pants: '#5fa8a0', top: 'camiseta', bottom: 'calca', shoes: '#dcdcdc' }; // enfermagem
+  if (a < 0.2) return { ...base, shirt: '#e8e8e4', pants: '#3a3a3e', top: 'manga', bottom: 'calca' }; // médico/jaleco
+  if (a < 0.27) return { ...base, shirt: '#e07a1f', pants: '#2b3440', top: 'camiseta', bottom: 'calca', shoes: '#3a2a1a' }; // operário
+  if (a < 0.31) return { ...base, shirt: '#4d5a36', pants: '#4a5233', top: 'manga', bottom: 'calca', shoes: '#1c1a14', hairStyle: 'raspado' }; // soldado
+  if (a < 0.36) return { ...base, shirt: '#3b3d42', pants: '#2c2e33', top: 'jaqueta', bottom: 'calca', shoes: '#111' }; // terno
+  if (a < 0.42) return { ...base, shirt: '#c9b98f', pants: '#6b5a3c', top: 'regata', bottom: 'bermuda' }; // praia
+  return base;
 }

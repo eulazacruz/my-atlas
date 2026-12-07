@@ -69,6 +69,12 @@ export class ZAudio {
     const s = c.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)]; s.playbackRate.value = 0.92 + Math.random() * 0.16;
     const g = c.createGain(); g.gain.value = Math.min(1.2, vol); s.connect(g); g.connect(this.master!); s.start(); return true;
   }
+  rainG: GainNode | null = null;
+  setRain(v: number) {
+    const c = this.ctx; if (!c || !this.noiseBuf) return;
+    if (!this.rainG) { const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.4; const f2 = c.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = 6000; this.rainG = c.createGain(); this.rainG.gain.value = 0; src.connect(f); f.connect(f2); f2.connect(this.rainG); this.rainG.connect(this.master!); src.start(); }
+    this.rainG.gain.setTargetAtTime(this.on ? v * 0.22 : 0, c.currentTime, 0.8);
+  }
   stop() { this.music.stop(); if (this.ambTimer) clearTimeout(this.ambTimer); try { this.wind?.stop(); this.amb?.stop(); this.ctx?.close(); } catch { /* noop */ } this.ctx = null; }
   ambient() {
     const c = this.ctx!; const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
@@ -124,6 +130,7 @@ export class ZAudio {
       case 'eat': for (let k2 = 0; k2 < 3; k2++) this.noise(0.06, 1200, 'bandpass', 0.15 * vol, 3, k2 * 0.18); return;
       case 'drink': for (let k2 = 0; k2 < 3; k2++) this.tone(400 + k2 * 60, 250, 0.08, 'sine', 0.15 * vol, k2 * 0.2); return;
       case 'bandage': this.noise(0.4, 3000, 'highpass', 0.12 * vol); return;
+      case 'thunder': this.noise(3.2, 160, 'lowpass', 0.9 * vol, 0.8, 0.4 + Math.random() * 1.2); this.noise(1.2, 900, 'lowpass', 0.35 * vol, 0.7, 0.3); return;
     }
   }
 }

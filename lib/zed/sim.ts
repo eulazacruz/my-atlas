@@ -1,5 +1,7 @@
 /* Terra Morta — simulação: jogadores, zumbis, combate, ferimentos, fome/sede/sono, tempo e eventos de rede. */
 import { applyBuild, BUILDS, buildWhy, canPlace, killNpc, newStory, populatePeople, raiders, removeBuild, storyTick, updateNpcs, type Built, type Npc, type StoryState } from './people';
+import { weatherAt, type Weather } from './weather';
+import { tutTick, type Tut } from './tutorial';
 import { DEFAULT_LOOK, ITEMS, LOOT, PROFS, RECIPES, TRAITS, ZTYPES, type Look, type Recipe, type Skills, type ZType } from './data';
 import { blocked, generate, hash, idx, inb, MH, MW, opaque, rng, T, zoneName, type DoorState, type GameMap, type WinState } from './map';
 
@@ -13,6 +15,7 @@ export interface Player {
   wounds: Wound[]; inv: Item[]; hand: number; bag: number; wear: number[];
   kills: number; born: number; dead: boolean; sleeping: boolean; swing: number; cd: number; grab: number; shot: number;
   action: null | { name: string; t: number; total: number; key: string };
+  wet?: number; cold?: number; dist?: number; cause?: string; lastHurt?: { by: 'zumbi' | 'humano'; t: number };
 }
 export interface Zed { id: number; x: number; y: number; dir: number; type: ZType; hp: number; st: 'idle' | 'wander' | 'chase' | 'invest' | 'bang' | 'climb'; tx: number; ty: number; target: string | null; atk: number; stun: number; down: number; seed: number; think: number; burn: number; last: number; cx?: number; cy?: number; ct?: number }
 export interface Pile { id: string; x: number; y: number; items: Item[]; corpse?: { look: number; type: ZType | 'p'; dir: number; name?: string; lk?: Look } }
@@ -85,6 +88,7 @@ export function rollLoot(table: string, seed: number): Item[] {
 export class World {
   m: GameMap; time = START_TIME; players = new Map<string, Player>(); me: string; role: 'host' | 'guest' | 'solo';
   zeds = new Map<number, Zed>(); nextZ = 1; cont = new Map<number, Item[]>(); piles = new Map<string, Pile>(); fires = new Map<string, Fire>();
+  tut: Tut | null = null; tutFlags = { opened: 0, bar: 0 };
   fx: { k: 'blood' | 'spark'; x: number; y: number; h: number; dx: number; dy: number; n: number }[] = []; hitStop = 0; shakeReq = 0;
   decals: Decal[] = []; msgs: Msg[] = []; noises: { x: number; y: number; r: number }[] = []; out: Ev[] = []; sounds: { k: string; x: number; y: number; v: number }[] = [];
   flow = new Map<string, { ox: number; oy: number; d: Int16Array; at: number; px: number; py: number }>();
@@ -98,7 +102,8 @@ export class World {
   emit(e: Ev) { if (this.role !== 'solo') this.out.push(e); }
   say(text: string, color?: string) { this.msgs.push({ text, t: 5, color }); if (this.msgs.length > 6) this.msgs.shift(); }
   sound(k: string, x: number, y: number, v = 1) { this.sounds.push({ k, x, y, v }); }
-  noise(x: number, y: number, r: number, local = true) { this.noises.push({ x, y, r }); if (local && this.role === 'guest') this.emit({ t: 'noise', x, y, r }); }
+  weather(): Weather { return weatherAt(this.time, this.m.seed); }
+  noise(x: number, y: number, r: number, local = true) { r *= 1 - this.weather().rain * 0.35; this.noises.push({ x, y, r }); if (local && this.role === 'guest') this.emit({ t: 'noise', x, y, r }); }
   blood(x: number, y: number, r: number, send = true) {
     this.decals.push({ x, y, r, k: Math.floor(hash(Math.floor(x * 10), Math.floor(y * 10), 3) * 1000) });
     if (this.decals.length > 900) this.decals.splice(0, 100);
@@ -208,7 +213,7 @@ export class World {
     else this.time += dt * GAME_MIN_PER_SEC;
     for (const m of this.msgs) m.t -= dt; this.msgs = this.msgs.filter((m) => m.t > 0);
     const p = this.P;
-    if (p && !p.dead) this.updatePlayer(p, dt, speed);
+    if (p && !p.dead) { const ox = p.x, oy = p.y; this.updatePlayer(p, dt, speed); const dd = Math.hypot(p.x - ox, p.y - oy); if (dd < 2) p.dist = (p.dist ?? 0) + dd; if (this.tut) tutTick(this, p); }
     if (this.role !== 'guest') {
       this.updateZeds(dt * (sleeping ? 1 : 1)); this.director(dt * speed); updateNpcs(this, dt);
       this.storyAcc += dt; if (this.storyAcc > 1) { this.storyAcc = 0; storyTick(this); }
@@ -230,6 +235,23 @@ export class World {
     if (p.food <= 0) p.hp -= gh * 2.5; if (p.water <= 0) p.hp -= gh * 4;
     if (p.sick > 0) { p.sick = Math.max(0, p.sick - gh * 6); if (p.sick > 40) p.hp -= gh * 1.5; }
     p.pain = Math.max(0, p.pain - gh * 8);
+    // clima: chuva molha, noite e vento esfriam; casa, fogo e jaqueta esquentam
+    {
+      const W = this.weather(); const t0 = this.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))];
+      const inside = this.m.bld[idx(Math.floor(p.x), Math.floor(p.y))] >= 0 && t0 !== T.WALL;
+      const fire = [...this.fires.values()].some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 3.2);
+      const warm = p.wear.reduce((a, k) => a + (p.inv[k]?.d === 'jaqueta' ? 28 : p.inv[k]?.d === 'colete' ? 8 : 0), 0) + (p.bag >= 0 ? 4 : 0);
+      let wet = p.wet ?? 0;
+      if (W.rain > 0.05 && !inside) wet += gh * W.rain * 70; else wet -= gh * (fire ? 90 : inside ? 22 : 9);
+      p.wet = wet = clamp(wet, 0, 100);
+      const night = 1 - lightLevel(this.time);
+      const target = clamp(night * 42 + wet * 0.45 + W.storm * 12 + W.cloud * 6 - warm - (inside ? 26 : 0) - (fire ? 70 : 0) - (p.moving && p.run ? 8 : 0), 0, 100);
+      const before = p.cold ?? 0; const cold = before + (target - before) * Math.min(1, gh * 0.9); p.cold = cold;
+      if (cold > 50) p.energy = clamp(p.energy - gh * 3, 0, 100);
+      if (cold > 78) { p.hp -= gh * 1.6; if (before <= 78) this.say('Você está congelando. Entre em casa, acenda uma fogueira ou vista algo quente.', '#93c5fd'); }
+      else if (cold > 55 && before <= 55) this.say('Está frio. Seu corpo começa a tremer.', '#93c5fd');
+      if (wet > 60 && cold > 55 && p.sick < 30 && hash(Math.floor(this.time / 30), 4, 9) < gh * 30) { p.sick = Math.max(p.sick, 45); this.say('Molhado e com frio, você pegou uma gripe.', '#f59e0b'); }
+    }
     // ferimentos
     let bleed = 0;
     for (const w of p.wounds) {
@@ -287,6 +309,10 @@ export class World {
     if (!tryAxis(vx, vy)) { tryAxis(vx, 0); tryAxis(0, vy); }
   }
   killPlayer(p: Player) {
+    if (!p.cause) {
+      const recent = p.lastHurt && this.time - p.lastHurt.t < 6;
+      p.cause = p.zinf >= 39 ? 'A infecção da mordida venceu' : recent ? (p.lastHurt!.by === 'humano' ? 'Morto por sobreviventes' : 'Devorado pelos zumbis') : p.wounds.some((w) => !w.band) ? 'Sangrou até a morte' : p.water <= 0 ? 'Morreu de sede' : p.food <= 0 ? 'Morreu de fome' : (p.cold ?? 0) > 78 ? 'Hipotermia' : p.wounds.some((w) => w.inf) ? 'Ferida infeccionada' : p.sick > 40 ? 'Doença' : 'Ferimentos';
+    }
     p.dead = true; p.hp = 0; p.sleeping = false;
     this.say(`${p.name} morreu. Dias sobrevividos: ${Math.max(1, Math.floor((this.time - p.born) / 1440) + 1)}.`, '#ef4444');
     this.blood(p.x, p.y, 0.9);
@@ -469,6 +495,7 @@ export class World {
   }
   unbuild(i: number) { const p = this.P; p.action = { name: 'Desmontando…', t: 0, total: 3, key: `unbuild:${i}` }; this.noise(p.x, p.y, 8); }
   openObj(id: number) {
+    this.tutFlags.opened++;
     const home = this.m.buildings.find((b) => b.name === 'Sua casa'); const o = this.m.objs[id];
     if (home && o && o.x >= home.x && o.y >= home.y && o.x < home.x + home.w && o.y < home.y + home.h && !this.story.flags.lootHome) { this.story.flags.lootHome = 1; this.emit({ t: 'story', s: this.story }); }
   }
@@ -486,7 +513,7 @@ export class World {
     const armor = armorOf(p);
     if (p.sleeping) { p.sleeping = false; this.say('Você acordou com um zumbi em cima de você!', '#ef4444'); }
     p.hp -= dmg * (1 - armor * 0.6);
-    p.grab = 0.6;
+    p.grab = 0.6; p.lastHurt = { by: human ? 'humano' : 'zumbi', t: this.time };
     if (p.id === this.me) { this.shakeReq = Math.max(this.shakeReq, 0.55); const a = Math.atan2(p.y - zy, p.x - zx); this.fx.push({ k: 'blood', x: p.x, y: p.y, h: 1.3, dx: Math.cos(a), dy: Math.sin(a), n: wound ? 9 : 4 }); }
     this.sound('hurt', p.x, p.y);
     this.blood(p.x, p.y, 0.2);
@@ -506,7 +533,7 @@ export class World {
   /* ── zumbis (anfitrião) ── */
   updateZeds(dt: number) {
     const alive = [...this.players.values()].filter((p) => !p.dead);
-    const light = lightLevel(this.time);
+    const light = lightLevel(this.time); const W0 = this.weather();
     for (const p of alive) this.ensureFlow(p);
     const people = [...this.npcs.values()].filter((n) => !n.dead);
     // grade espacial para separar zumbis
@@ -530,7 +557,7 @@ export class World {
         let seen: Player | null = null; let seenD = 1e9;
         for (const p of [...alive].sort((a, b) => Math.hypot(a.x - z.x, a.y - z.y) - Math.hypot(b.x - z.x, b.y - z.y))) {
           const d = Math.hypot(p.x - z.x, p.y - z.y);
-          let sight = (light > 0.5 ? 13 : p.flash ? 11 : 5.5) * T0.sight;
+          let sight = (light > 0.5 ? 13 : p.flash ? 11 : 5.5) * T0.sight * (1 - W0.fog * 0.45 - W0.rain * 0.15);
           if (p.sneak) sight *= 0.55; sight *= 1 - p.skills.stealth * 0.08;
           const inCone = Math.abs(ang(Math.atan2(p.y - z.y, p.x - z.x) - z.dir)) < 1.25 || z.st === 'chase';
           if ((d < sight && inCone) || d < 2.2) { if (d < seenD && this.los(z.x, z.y, p.x, p.y)) { seen = p; seenD = d; break; } }
@@ -786,7 +813,7 @@ export class World {
       this.consume(p, 'tabua', 1); this.consume(p, 'pregos', 2);
       const ns = { ...s, bar: s.bar + 1, bhp: 50 + p.skills.carp * 10 };
       if (a === 'door') this.setDoor(i, ns as DoorState); else this.setWin(i, ns as WinState);
-      this.sound('hammer', p.x, p.y); this.gainXp(p, 'carp', 3);
+      this.sound('hammer', p.x, p.y); this.gainXp(p, 'carp', 3); this.tutFlags.bar++;
     }
     if (k === 'unbar') {
       const i = Number(b); const s = a === 'door' ? this.m.doors.get(i) : this.m.wins.get(i); if (!s || !s.bar) return;
@@ -900,7 +927,7 @@ export class World {
     const doors: [number, number, number, number, number, number][] = []; for (const [i, d] of this.m.doors) doors.push([i, d.open ? 1 : 0, d.locked ? 1 : 0, Math.round(d.hp), d.bar, d.broken ? 1 : 0]);
     const wins: [number, number, number, number][] = []; for (const [i, w] of this.m.wins) wins.push([i, w.broken ? 1 : 0, w.bar, Math.round(w.hp)]);
     const zeds: number[][] = []; for (const z of this.zeds.values()) zeds.push([z.id, Math.round(z.x * 10), Math.round(z.y * 10), Object.keys(ZTYPES).indexOf(z.type), Math.round(z.hp)]);
-    return { v: 1, seed: this.m.seed, time: this.time, doors, wins, cont: Object.fromEntries(this.cont), piles: [...this.piles.values()].slice(-400), fires: [...this.fires.values()].filter((f) => f.camp), zeds, decals: this.decals.slice(-300), heliDone: this.heliDone, nextZ: this.nextZ, wood: this.m.objs.filter((o) => o.wood === false).map((o) => o.id), npcs: [...this.npcs.values()], story: this.story, built: this.built, grow: this.m.objs.filter((o) => o.type === 'horta').map((o) => [o.id, o.grow ?? 0]) };
+    return { v: 1, seed: this.m.seed, time: this.time, doors, wins, cont: Object.fromEntries(this.cont), piles: [...this.piles.values()].slice(-400), fires: [...this.fires.values()].filter((f) => f.camp), zeds, decals: this.decals.slice(-300), heliDone: this.heliDone, nextZ: this.nextZ, wood: this.m.objs.filter((o) => o.wood === false).map((o) => o.id), npcs: [...this.npcs.values()], story: this.story, built: this.built, grow: this.m.objs.filter((o) => o.type === 'horta').map((o) => [o.id, o.grow ?? 0]), tut: this.tut };
   }
   restore(s: ReturnType<World['snapshot']>, withZeds: boolean) {
     this.time = s.time; this.heliDone = s.heliDone; this.nextZ = s.nextZ ?? this.nextZ;
@@ -913,6 +940,7 @@ export class World {
     for (const id of s.wood ?? []) if (this.m.objs[id]) this.m.objs[id].wood = false;
     this.built = []; for (const b of (s.built ?? []) as Built[]) { const nb = { k: b.k, x: b.x, y: b.y }; this.built.push(nb); applyBuild(this, nb); }
     for (const [id, g] of (s.grow ?? []) as [number, number][]) { const o = this.m.objs.find((q) => q.type === 'horta' && q.id === id); if (o) o.grow = g; }
+    if ((s as { tut?: Tut | null }).tut !== undefined) this.tut = (s as { tut?: Tut | null }).tut ?? null;
     if (s.story) this.story = { ...newStory(), ...(s.story as StoryState) };
     if (s.npcs) { this.npcs = new Map((s.npcs as Npc[]).map((n) => [n.id, n])); } else if (this.role !== 'guest') populatePeople(this);
     if (withZeds) { this.zeds.clear(); const types = Object.keys(ZTYPES) as ZType[]; for (const [id, x, y, t, hp] of s.zeds) { const z = this.spawnZ(x / 10, y / 10, types[t] ?? 'walker', id); if (z) z.hp = hp; } }

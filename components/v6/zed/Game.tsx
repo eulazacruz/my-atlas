@@ -14,10 +14,12 @@ import { Renderer } from './render';
 import { loadZedAssets } from './r3d/assets';
 import type { View3D } from './r3d/view';
 import { ItemIcon } from './ItemIcon';
+import { WEATHER_ICON, WEATHER_LABEL, type WeatherKind } from '@/lib/zed/weather';
+import { TUT_STEPS } from '@/lib/zed/tutorial';
 
 type Panel = null | 'inv' | 'craft' | 'health' | 'map' | 'menu' | 'talk' | 'build' | 'group' | 'story';
 type Loot = null | { kind: 'obj'; id: number } | { kind: 'pile'; id: string };
-interface Hud { hp: number; food: number; water: number; energy: number; stam: number; time: number; zone: string; action: { name: string; p: number } | null; msgs: { text: string; color?: string }[]; hand: string | null; ammo: string | null; bleeding: boolean; wounds: number; zinf: number; sick: number; load: number; sneak: boolean; flash: boolean; hasLight: boolean; sleeping: boolean; dead: boolean; kills: number; days: number; peer: { name: string; hp: number; dist: number; ang: number; dead: boolean } | null; acts: { label: string; key: string }[]; near: number; goal: { text: string; dist: number | null; ang: number } | null }
+interface Hud { hp: number; food: number; water: number; energy: number; stam: number; time: number; zone: string; action: { name: string; p: number } | null; msgs: { text: string; color?: string }[]; hand: string | null; ammo: string | null; bleeding: boolean; wounds: number; zinf: number; sick: number; load: number; sneak: boolean; flash: boolean; hasLight: boolean; sleeping: boolean; dead: boolean; kills: number; days: number; peer: { name: string; hp: number; dist: number; ang: number; dead: boolean } | null; acts: { label: string; key: string }[]; near: number; goal: { text: string; dist: number | null; ang: number } | null; wet: number; cold: number; wx: string; dist: number; cause: string; tut: number }
 
 export function GameView({ world, net, onSave, onExit, onDead }: { world: World; net: ZNet | null; onSave: (final?: boolean) => void; onExit: () => void; onDead: (p: Player) => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
@@ -139,13 +141,13 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
       if ((load3 === 'ok' || load3 === 'fail') && !(storyOpen && world.role === 'solo')) { let sdt = dt; if (world.hitStop > 0) { world.hitStop -= dt; sdt = dt * 0.12; } world.update(sdt); }
       net?.tick(dt);
       // sons
-      if (p) { moodAcc.current += dt; if (moodAcc.current > 0.5) { moodAcc.current = 0; let ch = 0; for (const z of world.zeds.values()) if (z.st === 'chase' && z.target === p.id && Math.hypot(z.x - p.x, z.y - p.y) < 22) ch++; const now = performance.now(); if (ch > 0) lastChase.current = now; const night = lightLevel(world.time) < 0.3; audio.music.set(p.dead ? 'none' : ch >= 5 || (ch >= 2 && p.hp < 35) ? 'terror' : ch > 0 || now - lastChase.current < 12000 ? 'tensao' : 'calma'); void night; } audio.music.tick(dt); }
-      if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : s.k === 'alarm' ? 60 : 26))); }
+      if (p) { moodAcc.current += dt; if (moodAcc.current > 0.5) { moodAcc.current = 0; let ch = 0; for (const z of world.zeds.values()) if (z.st === 'chase' && z.target === p.id && Math.hypot(z.x - p.x, z.y - p.y) < 22) ch++; const now = performance.now(); if (ch > 0) lastChase.current = now; const night = lightLevel(world.time) < 0.3; audio.music.set(p.dead ? 'none' : ch >= 5 || (ch >= 2 && p.hp < 35) ? 'terror' : ch > 0 || now - lastChase.current < 12000 ? 'tensao' : 'calma'); void night; } audio.music.tick(dt); if (moodAcc.current === 0) { const t0 = world.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))]; audio.setRain(world.weather().rain * (world.m.bld[idx(Math.floor(p.x), Math.floor(p.y))] >= 0 && t0 !== T.WALL ? 0.45 : 1)); } }
+      if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : s.k === 'alarm' ? 60 : s.k === 'thunder' ? 200 : 26))); }
       world.sounds = [];
       // passos do jogador conforme o chão
       if (p && p.moving && !p.dead) {
         stepAcc.current += dt; const iv = p.run ? 0.31 : p.sneak ? 0.62 : 0.46;
-        if (stepAcc.current > iv) { stepAcc.current = 0; const t = world.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))]; const surf = t === T.WOOD ? 'wood' : t === T.BRIDGE ? 'metal' : t === T.CARPET ? 'carpet' : t === T.DIRT || t === T.SAND || t === T.PARKING ? 'gravel' : t === T.FIELD || t === T.CROPS ? 'mud' : t === T.GRASS ? 'grass' : 'concrete'; audio.play(`step_${surf}`, p.sneak ? 0.12 : p.run ? 0.42 : 0.28); }
+        if (stepAcc.current > iv) { stepAcc.current = 0; const t = world.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))]; const surf = t === T.WOOD ? 'wood' : t === T.BRIDGE ? 'metal' : t === T.CARPET ? 'carpet' : t === T.DIRT || t === T.SAND || t === T.PARKING ? 'gravel' : t === T.FIELD || t === T.CROPS || ((t === T.GRASS || t === T.DIRT) && world.weather().rain > 0.4) ? 'mud' : t === T.GRASS ? 'grass' : 'concrete'; audio.play(`step_${surf}`, p.sneak ? 0.12 : p.run ? 0.42 : 0.28); }
       }
       const c = cv.current; const v = v3.current; const c3 = cv3.current;
       if (v && c3) {
@@ -169,7 +171,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
         setHud({
           hp: p.hp, food: p.food, water: p.water, energy: p.energy, stam: p.stam, time: world.time, zone: world.zone(p), action: p.action ? { name: p.action.name, p: p.action.t / p.action.total } : null,
           msgs: world.msgs.map((m) => ({ text: m.text, color: m.color })), hand: hd ? `${hd.icon} ${hd.name}` : null, ammo: hd?.cat === 'gun' ? `${hand?.ammo ?? 0}/${hd.mag} · ${world.count(p, hd.ammo!)}` : hd?.dur ? `${Math.max(0, Math.round(((hand?.dur ?? 0) / hd.dur) * 100))}%` : null,
-          bleeding: p.wounds.some((w) => !w.band), wounds: p.wounds.length, zinf: p.zinf, sick: p.sick, load: invWeight(p) / capacity(p), sneak: p.sneak, flash: p.flash, hasLight: p.inv.some((i) => i.d === 'lanterna'), sleeping: p.sleeping, dead: p.dead, kills: p.kills, days: Math.floor((world.time - p.born) / 1440) + 1,
+          bleeding: p.wounds.some((w) => !w.band), wounds: p.wounds.length, zinf: p.zinf, sick: p.sick, load: invWeight(p) / capacity(p), sneak: p.sneak, flash: p.flash, hasLight: p.inv.some((i) => i.d === 'lanterna'), sleeping: p.sleeping, dead: p.dead, kills: p.kills, days: Math.floor((world.time - p.born) / 1440) + 1, wet: p.wet ?? 0, cold: p.cold ?? 0, wx: world.weather().kind, dist: p.dist ?? 0, cause: p.cause ?? '', tut: world.tut && !world.tut.done ? world.tut.s : -1,
           peer: q ? { name: q.name, hp: q.hp, dist: Math.hypot(q.x - p.x, q.y - p.y), ang: v3.current ? v3.current.screenAngle(q.x - p.x, q.y - p.y) : Math.atan2(q.y - p.y, q.x - p.x), dead: q.dead } : null,
           goal: (() => { const ch = CHAPTERS[world.story.ch]; if (!ch || world.story.ended) return null; const g = ch.goals.find((q) => !world.story.goals[q.id]); if (!g) return null; const wpt = g.where?.(world); return { text: g.text, dist: wpt ? Math.hypot(wpt.x - p.x, wpt.y - p.y) : null, ang: wpt ? (v3.current ? v3.current.screenAngle(wpt.x - p.x, wpt.y - p.y) : Math.atan2(wpt.y - p.y, wpt.x - p.x)) : 0 }; })(),
           acts: actionsFor(p), near: [...world.zeds.values()].filter((z) => Math.hypot(z.x - p.x, z.y - p.y) < 8).length,
@@ -259,6 +261,9 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
               {hud.sick > 30 && <Mood t="Enjoado" e="🤢" />}
               {hud.load > 1 && <Mood t="Pesado" e="🎒" bad={hud.load > 1.4} />}
               {hud.near >= 5 && <Mood t="Pânico" e="😱" bad />}
+              {hud.wet > 30 && <Mood t="Molhado" e="💧" bad={hud.wet > 70} />}
+              {hud.cold > 55 && <Mood t={hud.cold > 78 ? 'Congelando' : 'Com frio'} e="🥶" bad />}
+              {WEATHER_ICON[hud.wx as WeatherKind] && <Mood t={WEATHER_LABEL[hud.wx as WeatherKind]} e={WEATHER_ICON[hud.wx as WeatherKind]} />}
             </div>
           </div>
           {/* topo direito: vida, fôlego e botões */}
@@ -273,8 +278,14 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
           </div>
           {hud.action && <div className="pointer-events-none absolute left-1/2 top-[56%] w-52 -translate-x-1/2 text-center"><p className="text-shadow text-[12.5px] font-semibold">{hud.action.name}</p><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="h-full bg-amber-400" style={{ width: `${Math.min(100, hud.action.p * 100)}%` }} /></div></div>}
           {hud.sleeping && <div className="absolute inset-0 grid place-items-center bg-black/70"><div className="text-center"><p className="text-[26px] font-bold">Dormindo… 💤</p><p className="mt-1 text-white/60">Energia {Math.round(hud.energy)}%</p><button onClick={() => { const q = world.P; if (q) q.sleeping = false; }} className="mt-4 rounded-full bg-white/15 px-6 py-2.5 font-semibold">Acordar</button></div></div>}
-          {hud.dead && <div className="absolute inset-0 grid place-items-center bg-[#2a0000]/80"><div className="text-center"><p className="text-[40px] font-black tracking-tight text-red-500">VOCÊ MORREU</p><p className="mt-2 text-white/70">Sobreviveu {hud.days} {hud.days === 1 ? 'dia' : 'dias'} · {hud.kills} zumbis abatidos</p><p className="mt-1 text-[13px] text-white/40">…e agora vaga pela cidade como um deles.</p></div></div>}
+          {hud.dead && <div className="absolute inset-0 grid place-items-center bg-[#2a0000]/80"><div className="text-center"><p className="text-[13px] font-semibold uppercase tracking-[0.25em] text-white/50">Foi assim que você morreu</p><p className="mt-1 text-[38px] font-black tracking-tight text-red-500">{hud.cause || 'Você morreu'}</p><div className="mx-auto mt-3 grid max-w-[360px] grid-cols-3 gap-2">{([['Dias', String(hud.days)], ['Zumbis', String(hud.kills)], ['Andou', hud.dist > 1000 ? `${(hud.dist / 1000).toFixed(1)} km` : `${Math.round(hud.dist)} m`]] as const).map(([k, v]) => <div key={k} className="rounded-2xl bg-white/[0.07] py-2"><p className="text-[22px] font-black">{v}</p><p className="text-[11px] uppercase tracking-wider text-white/50">{k}</p></div>)}</div><p className="mt-1 text-[13px] text-white/40">…e agora vaga pela cidade como um deles.</p></div></div>}
 
+          {hud.tut >= 0 && !hud.dead && (
+            <div className="pointer-events-auto absolute left-1/2 top-[max(10px,env(safe-area-inset-top))] z-[5] w-[min(380px,60vw)] -translate-x-1/2 rounded-2xl bg-black/75 p-3 ring-1 ring-amber-400/40 backdrop-blur-sm portrait:top-[150px] portrait:w-[86vw]">
+              <div className="flex items-center gap-2"><span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10.5px] font-black uppercase text-black">Tutorial {hud.tut + 1}/{TUT_STEPS.length}</span><p className="text-[13.5px] font-bold">{TUT_STEPS[hud.tut].title}</p><button {...pd(() => { if (world.tut) world.tut.done = true; refresh(); })} className="ml-auto text-[11px] text-white/45 underline">pular</button></div>
+              <p className="mt-1 text-[12.5px] leading-snug text-white/80">{TUT_STEPS[hud.tut].text}</p>
+            </div>
+          )}
           {/* barra rápida de itens (centro, embaixo) */}
           {p && (
             <div className="absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-1/2 flex -translate-x-1/2 items-end gap-1.5 portrait:bottom-[112px]">

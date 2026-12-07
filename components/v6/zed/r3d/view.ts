@@ -51,8 +51,30 @@ class Particles {
   }
 }
 
+/* chuva: riscos que caem em volta da câmera */
+class Rain {
+  n: number; geo = new THREE.BufferGeometry(); pos: Float32Array; seg: THREE.LineSegments;
+  constructor(scene: THREE.Scene, n: number) {
+    this.n = n; this.pos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 34, y = Math.random() * 16, z = (Math.random() - 0.5) * 34; this.pos.set([x, y, z, x + 0.06, y + 0.55, z + 0.06], i * 6); }
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.seg = new THREE.LineSegments(this.geo, new THREE.LineBasicMaterial({ color: 0xaab8c8, transparent: true, opacity: 0.38, depthWrite: false })); this.seg.frustumCulled = false; scene.add(this.seg);
+  }
+  update(dt: number, c: THREE.Vector3, amt: number) {
+    this.seg.visible = amt > 0.02; if (!this.seg.visible) return;
+    const cnt = Math.floor(this.n * Math.min(1, amt)); this.geo.setDrawRange(0, cnt * 2);
+    const p = this.pos; const fall = 19 * dt;
+    for (let i = 0; i < cnt; i++) {
+      const o = i * 6; let x = p[o] - fall * 0.1, y = p[o + 1] - fall, z = p[o + 2] - fall * 0.1;
+      if (y < 0 || Math.abs(x - c.x) > 17 || Math.abs(z - c.z) > 17) { x = c.x + (Math.random() - 0.5) * 34; z = c.z + (Math.random() - 0.5) * 34; y = 10 + Math.random() * 6; }
+      p[o] = x; p[o + 1] = y; p[o + 2] = z; p[o + 3] = x + 0.06; p[o + 4] = y + 0.55; p[o + 5] = z + 0.06;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+  }
+}
+
 export class View3D {
-  parts!: Particles;
+  parts!: Particles; rain!: Rain; bolt = 0; boltCd = 3;
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; spot: THREE.SpotLight; fill: THREE.PointLight; fireLights: THREE.PointLight[] = [];
   B: Builder; chunks = new Map<number, ChunkRec>(); roofs = new Map<number, THREE.Group>(); pending: number[] = [];
@@ -77,7 +99,7 @@ export class View3D {
     this.scene.add(this.sun, this.sun.target);
     this.spot = new THREE.SpotLight(0xfff1d6, 0, 17, 0.58, 0.55, 1.3); this.fill = new THREE.PointLight(0xffe9c8, 0, 6.5, 1.6); this.scene.add(this.fill); this.spot.castShadow = quality >= 2; this.spot.shadow.mapSize.set(512, 512); this.spot.shadow.bias = -0.002;
     this.scene.add(this.spot, this.spot.target);
-    this.parts = new Particles(this.scene);
+    this.parts = new Particles(this.scene); this.rain = new Rain(this.scene, quality >= 2 ? 2600 : quality >= 1 ? 1600 : 800);
     for (let i = 0; i < (quality >= 2 ? 4 : 2); i++) { const l = new THREE.PointLight(0xff8a3a, 0, 9, 1.4); this.fireLights.push(l); this.scene.add(l); }
     this.B = new Builder(A, w.m, quality);
     // sangue no chão
@@ -229,7 +251,13 @@ export class View3D {
     this.sun.position.set(me.x - Math.cos(sunA) * 26 + 8, 10 + up * 40, me.y + 22); this.sun.target.position.set(me.x, 0, me.y);
     this.sun.intensity = 0.25 + light * 2.4; this.sun.color.setHSL(light > 0.6 ? 0.1 : 0.6, light > 0.6 ? 0.25 : 0.35, light > 0.6 ? 0.92 : 0.75);
     this.hemi.intensity = 0.1 + light * 0.8; this.hemi.color.setHSL(0.6, 0.25 + night * 0.3, 0.6 + light * 0.25);
-    const fogc = new THREE.Color().setHSL(0.6, 0.18, 0.04 + light * 0.32); (this.scene.fog as THREE.Fog).color.copy(fogc); (this.scene.fog as THREE.Fog).near = 20 + light * 25; (this.scene.fog as THREE.Fog).far = 60 + light * 60;
+    const W = w.weather();
+    this.sun.intensity *= 1 - W.cloud * 0.6; this.hemi.intensity *= 1 - W.cloud * 0.25;
+    // relâmpagos na tempestade
+    if (W.storm > 0.5) { this.boltCd -= dt; if (this.boltCd <= 0) { this.boltCd = 6 + Math.random() * 14; this.bolt = 0.35; w.sound('thunder', me.x + (Math.random() - 0.5) * 40, me.y + (Math.random() - 0.5) * 40, 1); } }
+    if (this.bolt > 0) { this.bolt -= dt; const f = this.bolt > 0.25 || (this.bolt > 0.1 && this.bolt < 0.16) ? 1 : 0; this.hemi.intensity += f * 2.4; this.sun.intensity += f * 2; }
+    const fogc = new THREE.Color().setHSL(0.6, 0.12 + W.fog * 0.05, (0.04 + light * 0.32) * (1 - W.cloud * 0.25) + W.fog * light * 0.12); (this.scene.fog as THREE.Fog).color.copy(fogc); (this.scene.fog as THREE.Fog).near = (20 + light * 25) * (1 - W.fog * 0.8); (this.scene.fog as THREE.Fog).far = (60 + light * 60) * (1 - W.fog * 0.68);
+    this.rain.update(dt, this.camTarget, inside ? 0 : W.rain);
     this.renderer.setClearColor(fogc);
     // lanterna
     if (me.flash) {

@@ -10,6 +10,7 @@ import { newPlayer, World, type Player } from '@/lib/zed/sim';
 import { Creator, Preview, type CharSpec } from './Creator';
 import { GameView } from './Game';
 import { ZNet } from './net';
+import { newTut } from '@/lib/zed/tutorial';
 
 type Mode = 'coop' | 'solo';
 const newest = (a: Entry[]) => [...a].sort((x, y) => (y.updatedAt ?? '').localeCompare(x.updatedAt ?? ''))[0];
@@ -71,6 +72,7 @@ export function TerraMorta() {
         p = newPlayer(me.id, s.name, s.look, s.prof, s.traits, world.m.start.x, world.m.start.y, world.time);
       }
       world.players.set(me.id, p);
+      if (spec && !latest.data.snap && world.role !== 'guest') world.tut = newTut(p);
       const charEntry = ce && !spec ? ce : put('zchar', { title: p.name, data: { world: entry.id, p, dead: false } })!;
       setGame({ world, net, entryId: entry.id, charId: charEntry.id });
       setScreen('play');

@@ -183,5 +183,5 @@ export const HAIR_STYLES = ['curto', 'raspado', 'longo', 'rabo', 'cacheado', 'bo
 export const TOPS = [['camiseta', 'Camiseta'], ['manga', 'Manga longa'], ['regata', 'Regata'], ['jaqueta', 'Jaqueta']] as const;
 export const BOTTOMS = [['calca', 'Calça'], ['bermuda', 'Bermuda']] as const;
 export const SHOES = ['#1c1814', '#3b2a1c', '#5a4632', '#2a2f36', '#d6d2c8'];
-export interface Look { body: 'm' | 'f'; skin: number; hair: number; hairStyle: typeof HAIR_STYLES[number]; beard: boolean; shirt: string; pants: string; top?: typeof TOPS[number][0]; bottom?: typeof BOTTOMS[number][0]; shoes?: string }
+export interface Look { body: 'm' | 'f'; skin: number; hair: number; hairStyle: typeof HAIR_STYLES[number]; beard: boolean; shirt: string; pants: string; top?: typeof TOPS[number][0]; bottom?: typeof BOTTOMS[number][0]; shoes?: string; skin3d?: string }
 export const DEFAULT_LOOK: Look = { body: 'm', skin: 2, hair: 0, hairStyle: 'curto', beard: true, shirt: '#3c4a5c', pants: '#2b2b2f' };

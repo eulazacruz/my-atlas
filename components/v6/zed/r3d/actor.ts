@@ -5,6 +5,7 @@ import { clone as skClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CLOTHES, HAIRS, SKINS, type Look, type ZType } from '@/lib/zed/data';
 import type { ZAssets } from './assets';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { LiveRig } from './liverig';
 
 export type Look3 = Look;
 
@@ -144,6 +145,8 @@ function meleeMesh(id: string, A: ZAssets): THREE.Object3D {
   }
   void A; return g;
 }
+const GUN2: Record<string, string> = { pistola: 'w_pistola', espingarda: 'w_espingarda', rifle: 'w_rifle' };
+const MELEE2: Record<string, [string, number]> = { faca: ['w_faca', 0.1], taco: ['w_taco', 0.345], machado: ['w_machado', 0.33] };
 const GUN_NODE: Record<string, string> = { pistola: 'Pistol_1', revolver: 'Revolver_1', espingarda: 'Shotgun_1', rifle: 'SniperRifle_1', fuzil: 'AssaultRifle_1', submetralhadora: 'SubmachineGun_1', cano_serrado: 'Shotgun_SawedOff' };
 export const isRifle = (id?: string | null) => !!id && ['espingarda', 'rifle', 'fuzil', 'submetralhadora', 'cano_serrado'].includes(id);
 
@@ -157,7 +160,7 @@ export class Actor {
   root = new THREE.Group(); model: THREE.Object3D; mixer: THREE.AnimationMixer; bones: Record<string, THREE.Bone> = {};
   body: THREE.SkinnedMesh; u: Record<string, THREE.IUniform>; acts = new Map<string, THREE.AnimationAction>();
   base = ''; once: THREE.AnimationAction | null = null; deathPlayed = false; aimW = 0; hairObj: THREE.Object3D[] = []; weaponId: string | null = null; weaponObj: THREE.Object3D | null = null;
-  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; zv = 0; lastHit = 0; wasAlert = false; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0; torchW = 0; amp: string | null = null; thin = 1; tall = 1; limp = 0;
+  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; zv = 0; lastHit = 0; wasAlert = false; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0; torchW = 0; rig: LiveRig | null = null; rigKey = ''; amp: string | null = null; thin = 1; tall = 1; limp = 0;
   constructor(public A: ZAssets, public sex: 'm' | 'f') {
     const src = sex === 'm' ? A.m : A.f;
     this.model = skClone(src.scene);
@@ -181,6 +184,7 @@ export class Actor {
   /* ── aparência ── */
   setLook(look: Look3, zombie?: { type: ZType; seed: number }) {
     const key = JSON.stringify([look, zombie?.type, zombie?.seed]); if (key === this.key) return; this.key = key;
+    { const zs = zombie ? ((zombie.seed * 2654435761) >>> 0) % 100 : 100; const want = look.skin3d ?? (zombie && look.body === 'f' && zombie.type === 'walker' && zs < 30 ? 'zf2' : ''); this.setSkin(want); }
     const u = this.u;
     (u.uSkin.value as THREE.Color).copy(skinMul(SKINS[look.skin] ?? SKINS[2]));
     (u.uShirt.value as THREE.Color).set(look.shirt); (u.uPants.value as THREE.Color).set(look.pants); (u.uShoes.value as THREE.Color).set(look.shoes ?? '#1c1814');
@@ -227,6 +231,13 @@ export class Actor {
     this.zv = zombie ? zombie.seed % 4 === 0 ? 1 : zombie.seed % 4 === 1 ? 2 : 0 : 0;
     void head;
   }
+  setSkin(name: string) {
+    if (name === this.rigKey) return; this.rigKey = name;
+    this.rig?.dispose(); this.rig = null;
+    const src = name ? this.A.skins?.[name]?.scene : null;
+    if (src) { const r = new LiveRig(src, this.model, this.body); if (r.ok) this.rig = r; else r.dispose(); }
+    this.body.visible = !this.rig; for (const h of this.hairObj) h.visible = !this.rig; for (const e of this.extra) e.visible = !this.rig;
+  }
   /** prende um objeto num osso, num referencial alinhado ao corpo (frente +Z, esquerda +X, cima +Y) */
   attachBone(bone: string, o: THREE.Object3D, pos: [number, number, number], list: THREE.Object3D[]) {
     const b = this.bones[bone]; if (!b) return; const holder = new THREE.Group(); b.add(holder);
@@ -267,8 +278,8 @@ export class Actor {
       this.attachBone('thigh_r', h, [-0.11, -0.08, 0.0], this.gearObjs);
     }
     if (g.back && GUN_NODE[g.back]) {
-      const src = this.A.guns.scene.getObjectByName(GUN_NODE[g.back]);
-      if (src) { const o = src.clone(); o.scale.setScalar(0.12); const w = new THREE.Group(); w.add(o); o.rotation.set(0, 0, 0); w.rotation.set(0, 0, 0.85); this.attachBone('spine_03', w, [0, -0.02, g.bag ? -0.33 : -0.16], this.gearObjs); }
+      const s2 = GUN2[g.back] ? this.A.weap?.scene.getObjectByName(GUN2[g.back]) : null; const src = s2 ?? this.A.guns.scene.getObjectByName(GUN_NODE[g.back]);
+      if (src) { const o = src.clone(); o.position.set(0, 0, 0); o.scale.setScalar(s2 ? 1 : 0.12); const w = new THREE.Group(); w.add(o); o.rotation.set(0, 0, 0); w.rotation.set(0, 0, 0.85); this.attachBone('spine_03', w, [0, -0.02, g.bag ? -0.33 : -0.16], this.gearObjs); }
     }
   }
   attachHead(o: THREE.Object3D, up: number, fwd: number) {
@@ -290,7 +301,7 @@ export class Actor {
     });
     // as malhas de cabelo trazem um esqueleto próprio: só adicionamos as malhas
     const meshes: THREE.SkinnedMesh[] = []; scene.traverse((n) => { if ((n as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(n as THREE.SkinnedMesh); });
-    for (const sm of meshes) { this.model.add(sm); this.hairObj.push(sm); }
+    for (const sm of meshes) { this.model.add(sm); this.hairObj.push(sm); sm.visible = !this.rig; }
   }
 
   /* ── arma na mão ── */
@@ -299,15 +310,16 @@ export class Actor {
     if (this.weaponObj) { this.weaponObj.removeFromParent(); this.weaponObj = null; }
     if (!id) return;
     let o: THREE.Object3D;
-    const gn = GUN_NODE[id];
+    const gn = GUN_NODE[id]; const g2 = GUN2[id] ? this.A.weap?.scene.getObjectByName(GUN2[id]) : null; const m2 = MELEE2[id] ? this.A.weap?.scene.getObjectByName(MELEE2[id][0]) : null;
     if (gn) {
-      const src = this.A.guns.scene.getObjectByName(gn); if (!src) return;
-      o = src.clone(); o.position.set(0, 0, 0); o.scale.setScalar(isRifle(id) ? 0.13 : 0.11);
+      const src = g2 ?? this.A.guns.scene.getObjectByName(gn); if (!src) return;
+      o = src.clone(); o.position.set(0, 0, 0); o.scale.setScalar(g2 ? 1 : isRifle(id) ? 0.13 : 0.11);
       o.rotation.y = -Math.PI / 2; // cano (+X do modelo) para a frente (+Z)
       const holder = new THREE.Group(); holder.add(o); holder.userData.gun = true;
       o = holder;
     } else {
-      o = meleeMesh(id, this.A);
+      if (m2) { const c = m2.clone(); c.position.set(0, 0, 0); const w = new THREE.Group(); const inner = new THREE.Group(); inner.add(c); inner.rotation.z = Math.PI / 2; inner.position.y = MELEE2[id][1]; w.add(inner); o = w; }
+      else o = meleeMesh(id, this.A);
       const holder = new THREE.Group(); holder.add(o); holder.userData.melee = true; o = holder;
     }
     o.traverse((n) => { if ((n as THREE.Mesh).isMesh) (n as THREE.Mesh).castShadow = true; });
@@ -345,7 +357,8 @@ export class Actor {
   }
   revive() { if (!this.deathPlayed) return; this.deathPlayed = false; this.mixer.stopAllAction(); this.base = ''; }
 
-  update(dt: number, s: ActorState, zombie: ZType | null) {
+  update(dt: number, s: ActorState, zombie: ZType | null) { this.updateInner(dt, s, zombie); if (this.rig) { this.rig.sync(); this.rig.flash(Math.max(0, s.hit ?? 0)); } }
+  updateInner(dt: number, s: ActorState, zombie: ZType | null) {
     this.root.position.set(s.x, 0, s.y);
     const want = Math.PI / 2 - s.dir;
     let d = want - this.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));

@@ -8,6 +8,7 @@ import { Actor, isRifle, zombieLook, type Look3 } from './actor';
 import type { ZAssets } from './assets';
 import { Builder, carve, CH, WALL_H } from './build';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { CAR_LEN } from '@/lib/zed/vehicles';
 
 const ELEV = 0.8; // ~46°
 const YAW = Math.PI / 4;
@@ -224,7 +225,7 @@ export class View3D {
     const g = new THREE.Group(); const md = this.B.models[v.model]; const tint = new THREE.Color(v.color);
     if (md) {
       const inner = new THREE.Group(); for (const pt of md.parts) { const mat = (pt.mat as THREE.MeshStandardMaterial).clone(); if ('color' in mat) mat.color.multiply(tint); const me = new THREE.Mesh(pt.geo, mat); me.castShadow = true; me.receiveShadow = true; inner.add(me); }
-      const k = (v.model === 'bus' ? 10.5 : 3.4) / Math.max(md.size.x, md.size.z); inner.scale.setScalar(k); if (md.size.z > md.size.x) inner.rotation.y = Math.PI / 2; g.add(inner);
+      const k = (CAR_LEN[v.model] ?? 3.4) / Math.max(md.size.x, md.size.z); inner.scale.setScalar(k); if (md.size.z > md.size.x) inner.rotation.y = Math.PI / 2; g.add(inner);
     } else {
       const body = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.55, metalness: 0.3 }), dark = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.2, metalness: 0.4 }), tire = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9 });
       const tr = v.model === 'proc_trator';
@@ -339,7 +340,7 @@ export class View3D {
       if (n.fac === 'hostil' && !vis(n.x, n.y)) continue;
       const key = 'n' + n.id; seen.add(key);
       const r = this.getActor(key, n.look.body);
-      r.a.setLook(n.look);
+      r.a.setLook(n.look.body === 'm' && [...n.id].reduce((h, c) => h * 31 + c.charCodeAt(0), 7) % 3 === 0 ? { ...n.look, skin3d: 'alan' } : n.look);
       r.a.setGear({ bag: n.fac === 'grupo' || n.fac === 'hostil' ? (n.id.length % 3 === 0 ? 'mochilamilitar' : n.id.length % 3 === 1 ? 'mochila' : null) : null, vest: n.fac === 'hostil' && n.id.length % 2 === 0 });
       const def = n.weapon ? ITEMS[n.weapon] : null; r.a.setWeapon(n.weapon);
       const sm = this.smooth(r, n.x, n.y, dt);

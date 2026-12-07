@@ -6,16 +6,34 @@ export interface Veh { id: number; x: number; y: number; dir: number; sp: number
 export const MAX_FUEL = 40;
 const chunkOf = (x: number, y: number) => Math.floor(y / 16) * 100 + Math.floor(x / 16);
 
-/** escolhe o mesmo modelo que o cenário usava para este carro */
-function modelOf(o: Obj) { const r = (n: number) => hash(o.x, o.y, n + 900); return o.type === 'carro' && r(30) < 0.62 ? (r(31) < 0.6 ? 'car_sedan' : 'car_muscle') : o.type === 'trator' ? 'proc_trator' : 'proc_van'; }
+/** comprimento de cada modelo no jogo (metros) e se aceita tinta por cima */
+export const CAR_LEN: Record<string, number> = { car_sedan: 3.4, car_muscle: 3.4, car_batido: 3.5, car_bmw: 3.5, car_abandonado: 3.5, car_picape: 3.9, car_muteki: 3.7, car_viatura: 3.7, car_volvo: 3.7, car_hawkins: 3.7, car_ambulancia: 4.1, car_ambjp: 4.0, bus: 10.5 };
+export const CAR_TINT = new Set(['car_sedan', 'car_muscle']);
+const GENERAL = ['car_sedan', 'car_sedan', 'car_muscle', 'car_batido', 'car_bmw', 'car_abandonado', 'car_picape', 'car_muteki'];
+/** escolhe o modelo do carro: viaturas perto da delegacia, ambulâncias perto do hospital (o cenário e o veículo usam a mesma escolha) */
+export function carModel(m: { buildings: { x: number; y: number; w: number; h: number; kind: string }[] }, o: { x: number; y: number; type: string }, has: (n: string) => boolean): string {
+  const r = (n: number) => hash(o.x, o.y, n + 900);
+  if (o.type === 'trator') return 'proc_trator';
+  if (o.type !== 'carro') return 'proc_van';
+  const near = (k: string) => m.buildings.some((b) => b.kind === k && o.x > b.x - 12 && o.x < b.x + b.w + 12 && o.y > b.y - 12 && o.y < b.y + b.h + 12);
+  const pick = (l: string[]) => { const ok = l.filter(has); return ok.length ? ok[Math.floor(r(34) * ok.length)] : null; };
+  if (near('policia') && r(35) < 0.75) { const k = pick(['car_viatura', 'car_volvo', 'car_hawkins']); if (k) return k; }
+  if (near('hospital') && r(35) < 0.65) { const k = pick(['car_ambulancia', 'car_ambjp']); if (k) return k; }
+  if (r(30) < 0.85) { const k = pick(GENERAL); if (k) return k; }
+  return 'proc_van';
+}
+let hasModel: (n: string) => boolean = (n) => n === 'car_sedan' || n === 'car_muscle';
+export const setCarModels = (f: (n: string) => boolean) => { hasModel = f; };
+function modelOf(o: Obj, w: World) { return carModel(w.m, o, hasModel); }
 
 /** tira o carro do cenário (grade de colisão e desenho) e passa a tratá-lo como veículo */
 export function liftCar(w: World, o: Obj, fuel: number): Veh {
   for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) if (inb(i, j) && w.m.objAt[idx(i, j)] === o.id) w.m.objAt[idx(i, j)] = -1;
   const r = (n: number) => hash(o.x, o.y, n + 900);
   const dir = (o.rot ? Math.PI / 2 : 0) + (r(7) < 0.5 ? Math.PI : 0);
-  const model = modelOf(o); let color = o.color ?? '#5c6a73';
-  if (model.startsWith('car_')) { const tints = [[1, 1, 1], [0.55, 0.6, 0.72], [0.42, 0.42, 0.44], [0.72, 0.66, 0.55], [0.35, 0.42, 0.36], [0.85, 0.85, 0.85]]; const tc = tints[Math.floor(r(32) * tints.length)]; const dirt = 0.7 + r(33) * 0.25; color = '#' + tc.map((c) => Math.round(Math.min(1, c * dirt) * 255).toString(16).padStart(2, '0')).join(''); }
+  const model = modelOf(o, w); let color = o.color ?? '#5c6a73';
+  if (CAR_TINT.has(model)) { const tints = [[1, 1, 1], [0.55, 0.6, 0.72], [0.42, 0.42, 0.44], [0.72, 0.66, 0.55], [0.35, 0.42, 0.36], [0.85, 0.85, 0.85]]; const tc = tints[Math.floor(r(32) * tints.length)]; const dirt = 0.7 + r(33) * 0.25; color = '#' + tc.map((c) => Math.round(Math.min(1, c * dirt) * 255).toString(16).padStart(2, '0')).join(''); }
+  else if (model.startsWith('car_')) color = '#ffffff';
   const v: Veh = { id: o.id, x: o.x + o.w / 2, y: o.y + o.h / 2, dir, sp: 0, fuel, hp: 100, model, color, driver: null };
   w.dirty.add(chunkOf(o.x, o.y)); w.mapRev++;
   o.x = -50; o.y = -50; o.gas = false;

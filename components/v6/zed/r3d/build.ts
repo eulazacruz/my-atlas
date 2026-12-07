@@ -5,6 +5,7 @@ import { hash, idx, inb, MH, MW, PREFABS, T, type GameMap, type Obj } from '@/li
 import type { ZAssets } from './assets';
 import { buildProps } from './props';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { carModel, CAR_LEN, CAR_TINT, setCarModels } from '@/lib/zed/vehicles';
 
 export const CH = 16;
 export const WALL_H = 2.7;
@@ -105,11 +106,12 @@ export class Builder {
       node.updateMatrixWorld(true);
       // junta as peças do mesmo material numa só geometria (menos chamadas de desenho)
       const by = new Map<THREE.Material, THREE.BufferGeometry[]>();
-      node.traverse((n) => { const me = n as THREE.Mesh; if (!me.isMesh) return; const ms = Array.isArray(me.material) ? me.material : [me.material]; let geo = me.geometry.clone().applyMatrix4(me.matrixWorld); if (geo.index) geo = geo.toNonIndexed(); for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a); if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2)); let l = by.get(ms[0]); if (!l) { l = []; by.set(ms[0], l); } l.push(geo); });
+      node.traverse((n) => { const me = n as THREE.Mesh; if (!me.isMesh) return; const ms = Array.isArray(me.material) ? me.material : [me.material]; let geo = me.geometry.clone(); for (const [an, at] of Object.entries(geo.attributes)) if (!((at as THREE.BufferAttribute).array instanceof Float32Array)) { const src = at as THREE.BufferAttribute; const f = new Float32Array(src.count * src.itemSize); for (let i = 0; i < src.count; i++) for (let c = 0; c < src.itemSize; c++) f[i * src.itemSize + c] = src.getComponent(i, c); geo.setAttribute(an, new THREE.BufferAttribute(f, src.itemSize)); } geo.applyMatrix4(me.matrixWorld); if (geo.index) geo = geo.toNonIndexed(); for (const a of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(a)) geo.deleteAttribute(a); if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2)); let l = by.get(ms[0]); if (!l) { l = []; by.set(ms[0], l); } l.push(geo); });
       const parts: { geo: THREE.BufferGeometry; mat: THREE.Material; mtx: THREE.Matrix4 }[] = [];
       for (const [mat, geos] of by) { const geo = geos.length > 1 ? mergeGeometries(geos, false) : geos[0]; if (!geo) continue; parts.push({ geo, mat: patchCarve(mat.clone(), 'mdl' + node.name + mat.name + parts.length), mtx: new THREE.Matrix4() }); }
       this.models[node.name] = { parts, size: new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()) };
     }
+    setCarModels((n) => !!this.models[n]);
     this.doorProto = A.city.scene.getObjectByName('Door_1') ?? null;
     this.prefabs = PREFABS.map((p) => (p.src === 'ruins' ? A.ruins?.scene : A.city.scene)?.getObjectByName(p.name) ?? null);
     for (const pf of this.prefabs) pf?.traverse((n) => { const me = n as THREE.Mesh; if (me.isMesh) { const ms = Array.isArray(me.material) ? me.material : [me.material]; ms.forEach((x) => patchCarve(x, 'pf' + x.name)); } });
@@ -348,15 +350,15 @@ export class Builder {
     }
   }
   car(bag: Bag, o: Obj, r: (n: number) => number) {
-    if (o.type === 'carro' && r(30) < 0.62) {
-      const name = r(31) < 0.6 ? 'car_sedan' : 'car_muscle'; const md = this.models[name];
+    if (o.type === 'carro') {
+      const name = carModel(this.m, o, (n) => !!this.models[n]); const md = this.models[name];
       if (md && this.cur) {
         const yaw = (o.rot ? Math.PI / 2 : 0) + (r(7) < 0.5 ? Math.PI : 0) + (r(8) - 0.5) * 0.3 + (md.size.z > md.size.x ? Math.PI / 2 : 0);
-        const k = 3.4 / Math.max(md.size.x, md.size.z);
+        const k = (CAR_LEN[name] ?? 3.4) / Math.max(md.size.x, md.size.z);
         const tints = [[1, 1, 1], [0.55, 0.6, 0.72], [0.42, 0.42, 0.44], [0.72, 0.66, 0.55], [0.35, 0.42, 0.36], [0.85, 0.85, 0.85]];
         const tc = tints[Math.floor(r(32) * tints.length)]; const dirt = 0.7 + r(33) * 0.25;
         const m = new THREE.Matrix4().compose(new THREE.Vector3(o.x + o.w / 2, 0.02, o.y + o.h / 2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw), new THREE.Vector3(k, k, k));
-        let list = this.cur.get(name); if (!list) { list = []; this.cur.set(name, list); } list.push({ m, c: new THREE.Color(tc[0] * dirt, tc[1] * dirt, tc[2] * dirt) });
+        let list = this.cur.get(name); if (!list) { list = []; this.cur.set(name, list); } list.push({ m, c: CAR_TINT.has(name) ? new THREE.Color(tc[0] * dirt, tc[1] * dirt, tc[2] * dirt) : new THREE.Color(dirt + 0.1, dirt + 0.1, dirt + 0.1) });
         if (r(12) < 0.25) bag.get('solid').box(o.x + o.w / 2 - 0.5, 0.01, o.y + o.h / 2 - 0.4, o.x + o.w / 2 + 0.3, 0.015, o.y + o.h / 2 + 0.3, 1, [0.08, 0.06, 0.05]);
         return;
       }

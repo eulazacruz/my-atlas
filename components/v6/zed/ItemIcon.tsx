@@ -7,7 +7,7 @@ import { ICON_COLS, ICON_IDS, ICON_INDEX } from '@/lib/zed/icons';
 let atlas: string | null = null; let loading: Promise<string | null> | null = null; const subs = new Set<(u: string | null) => void>();
 function loadAtlas() {
   if (!loading) loading = (async () => {
-    const url = ZED_URL + 'icons.webp?v=1';
+    const url = ZED_URL + 'icons.webp?v=2';
     try {
       let res: Response | undefined;
       try { const c = await caches.open('vivalo-zed-v3'); res = await c.match(url); if (!res) { const r = await fetch(url); if (r.ok) { await c.put(url, r.clone()); res = r; } } } catch { res = await fetch(url); }

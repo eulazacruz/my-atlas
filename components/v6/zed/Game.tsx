@@ -138,7 +138,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
       if ((load3 === 'ok' || load3 === 'fail') && !(storyOpen && world.role === 'solo')) world.update(dt);
       net?.tick(dt);
       // sons
-      if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : 26))); }
+      if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : s.k === 'alarm' ? 60 : 26))); }
       world.sounds = [];
       // passos do jogador conforme o chão
       if (p && p.moving && !p.dead) {
@@ -362,7 +362,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
                       <summary className="font-bold text-white/80">Como jogar</summary>
                       <p className="mt-1">Arraste à esquerda para andar; ⚔️ ataca (segure para continuar); 🏃 corre; 🥷 agacha; a barra de baixo troca de arma ou liga a lanterna; os botões dourados mostram o que dá para fazer perto de você.</p>
                       <p className="mt-1">Teclado: WASD anda, Shift corre, mouse mira, clique/Espaço ataca, E interage, R recarrega, F lanterna, C agacha, I itens, M mapa, roda do mouse dá zoom.</p>
-                      <p className="mt-1">Créditos 3D e som: Quaternius e Kenney (CC0); prédios abandonados por vinish.dev (CC BY 4.0); animações do zumbi via OpenGameArt (CC0).</p>
+                      <p className="mt-1">Créditos 3D e som: Quaternius e Kenney (CC0); prédios abandonados por vinish.dev (CC BY 4.0); animações do zumbi, carro sedan e móveis via OpenGameArt (CC0); muscle car por Julius, sofá por Snabisch, geladeira e fogão por Justin Nichol (CC BY 3.0); tiros por Michel Baradari e Mike Koenig, gemidos do pacote “Zombie Groan” (OpenGameArt), cachorro e alarme de carro via SoundBible (CC BY 3.0); vento, corvos e rosnados da Mixkit.</p>
                       <p className="mt-1">Barulho atrai zumbis (tiros muito!). Barrique portas e janelas com martelo, tábuas e pregos. Mordida é fatal; arranhões e cortes podem infectar.</p>
                     </details>
                   </div>

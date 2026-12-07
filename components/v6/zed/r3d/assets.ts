@@ -5,7 +5,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { SITE } from '@/lib/version';
 
 export const ZED_URL = process.env.NEXT_PUBLIC_ZED_URL || `${SITE}zed/`;
-const CACHE = 'vivalo-zed-v2';
+const CACHE = 'vivalo-zed-v3';
 
 async function fetchBuf(path: string, onBytes?: (n: number) => void): Promise<ArrayBuffer> {
   const url = ZED_URL + path;
@@ -84,21 +84,22 @@ function makeProcTex() {
 
 export interface ZAssets {
   m: GLTF; f: GLTF; hair: Record<string, GLTF>; clips: Record<string, THREE.AnimationClip>;
-  city: GLTF; trees: GLTF; guns: GLTF; ruins: GLTF | null;
+  city: GLTF; trees: GLTF; guns: GLTF; ruins: GLTF | null; furn: GLTF | null; cars: GLTF | null;
   t: Record<string, THREE.Texture>;
 }
 let loading: Promise<ZAssets> | null = null;
 export const HAIR_FILES = ['Hair_SimpleParted', 'Hair_Buzzed', 'Hair_BuzzedFemale', 'Hair_Long', 'Hair_Buns', 'Hair_Beard', 'Eyebrows_Female', 'Eyebrows_Regular'];
 const TEX = ['brick', 'brick_n', 'concrete', 'concrete_n', 'asphalt', 'marble', 'roof', 'roof_n', 'trim', 'metal', 'decals'];
-const TOTAL_BYTES = 14.2e6;
+const TOTAL_BYTES = 17.2e6;
 
 /** Carrega tudo uma vez; onProgress recebe 0..1 */
 export function loadZedAssets(onProgress?: (p: number) => void): Promise<ZAssets> {
   if (loading) return loading;
   let got = 0; const add = (n: number) => { got += n; onProgress?.(Math.min(0.99, got / TOTAL_BYTES)); };
   loading = (async () => {
-    try { await caches.delete('vivalo-zed-v1'); } catch { /* */ }
+    try { await caches.delete('vivalo-zed-v1'); await caches.delete('vivalo-zed-v2'); } catch { /* */ }
     const [m, f, city, trees, guns, animBuf, ruins] = await Promise.all([glb('m.glb', add), glb('f.glb', add), glb('city.glb', add), glb('trees.glb', add), glb('guns.glb', add), fetchBuf('anims.json', add), glb('ruins.glb', add).catch(() => null)]);
+    const [furn, cars] = await Promise.all([glb('furn.glb', add).catch(() => null), glb('cars.glb', add).catch(() => null)]);
     const hair: Record<string, GLTF> = {};
     await Promise.all(HAIR_FILES.map(async (h) => { hair[h] = await glb(`${h}.glb`, add); }));
     const tl = await Promise.all(TEX.map((n) => tex(n, !n.endsWith('_n'), add)));
@@ -106,7 +107,7 @@ export function loadZedAssets(onProgress?: (p: number) => void): Promise<ZAssets
     TEX.forEach((n, i) => (t[n] = tl[i]));
     const clips = buildClips(JSON.parse(new TextDecoder().decode(animBuf)) as AnimFile);
     onProgress?.(1);
-    return { m, f, hair, clips, city, trees, guns, t, ruins };
+    return { m, f, hair, clips, city, trees, guns, t, ruins, furn, cars };
   })();
   loading.catch(() => { loading = null; });
   return loading;

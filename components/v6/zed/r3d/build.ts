@@ -71,6 +71,8 @@ export class Builder {
   trees: { name: string; parts: { geo: THREE.BufferGeometry; mat: THREE.Material; mtx: THREE.Matrix4 }[] }[] = [];
   bushGeo: THREE.BufferGeometry; leafMat: THREE.Material;
   doorProto: THREE.Object3D | null; prefabs: (THREE.Object3D | null)[];
+  models: Record<string, { parts: { geo: THREE.BufferGeometry; mat: THREE.Material; mtx: THREE.Matrix4 }[]; size: THREE.Vector3 }> = {};
+  cur: Map<string, { m: THREE.Matrix4; c?: THREE.Color }[]> | null = null;
   constructor(public A: ZAssets, public m: GameMap, public quality: number) {
     const t = A.t; const WALLK = ['brick', 'paint', 'plaster', 'metalwall', 'trim', 'roof'];
     const std = (o: THREE.MeshStandardMaterialParameters, key: string) => { const mm = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, vertexColors: true, ...o }); if (WALLK.includes(key)) { mm.side = THREE.DoubleSide; patchCarve(mm, key, true); } this.mats[key] = mm; return mm; };
@@ -96,6 +98,11 @@ export class Builder {
     this.leafMat = leafSrc ? (leafSrc.mat as THREE.Material).clone() : new THREE.MeshStandardMaterial({ color: 0x3a4a2a });
     (this.leafMat as THREE.MeshStandardMaterial).color?.set(0x6a7a4c); patchCarve(this.leafMat, 'bush');
     const bg = new THREE.IcosahedronGeometry(0.55, 1); const pa = bg.getAttribute('position'); for (let i = 0; i < pa.count; i++) { const s = 0.8 + hash(i, 3, 9) * 0.4; pa.setXYZ(i, pa.getX(i) * s, Math.max(-0.1, pa.getY(i) * s * 0.8) + 0.4, pa.getZ(i) * s); } bg.computeVertexNormals(); this.bushGeo = bg;
+    for (const g of [A.furn, A.cars]) if (g) for (const node of g.scene.children) {
+      node.updateMatrixWorld(true); const parts: { geo: THREE.BufferGeometry; mat: THREE.Material; mtx: THREE.Matrix4 }[] = [];
+      node.traverse((n) => { const me = n as THREE.Mesh; if (!me.isMesh) return; const ms = Array.isArray(me.material) ? me.material : [me.material]; parts.push({ geo: me.geometry, mat: ms[0], mtx: me.matrixWorld.clone() }); });
+      this.models[node.name] = { parts, size: new THREE.Box3().setFromObject(node).getSize(new THREE.Vector3()) };
+    }
     this.doorProto = A.city.scene.getObjectByName('Door_1') ?? null;
     this.prefabs = PREFABS.map((p) => (p.src === 'ruins' ? A.ruins?.scene : A.city.scene)?.getObjectByName(p.name) ?? null);
     for (const pf of this.prefabs) pf?.traverse((n) => { const me = n as THREE.Mesh; if (me.isMesh) { const ms = Array.isArray(me.material) ? me.material : [me.material]; ms.forEach((x) => patchCarve(x, 'pf' + x.name)); } });
@@ -181,6 +188,7 @@ export class Builder {
       if (t === T.CROPS && r(11) < 0.9) { const g = bag.get('solid'); for (let k2 = 0; k2 < 3; k2++) { const px = x + 0.2 + k2 * 0.3, pz = y + 0.5 + (r(k2) - 0.5) * 0.3, hh = 0.5 + r(k2 + 4) * 0.5; g.box(px - 0.04, 0, pz - 0.04, px + 0.04, hh, pz + 0.04, 1, r(k2 + 8) < 0.3 ? [0.42, 0.4, 0.18] : [0.22, 0.32, 0.12]); } }
     }
     // móveis e carros que começam neste bloco
+    this.cur = new Map();
     for (const o of this.m.objs) if (o.x >= x0 && o.x < x0 + CH && o.y >= y0 && o.y < y0 + CH) this.obj(bag, o);
     // malhas
     for (const [k, g] of bag.m) {
@@ -193,6 +201,11 @@ export class Builder {
       const list = treeMtx[i]; if (!list.length) return;
       for (const part of tr.parts) { const im = new THREE.InstancedMesh(part.geo, part.mat, list.length); list.forEach((mt, j) => im.setMatrixAt(j, mt.clone().multiply(part.mtx))); im.castShadow = true; im.receiveShadow = this.quality > 1; im.computeBoundingSphere(); grp.add(im); }
     });
+    for (const [name, list] of this.cur) {
+      const md = this.models[name]; if (!md || !list.length) continue;
+      for (const part of md.parts) { const im = new THREE.InstancedMesh(part.geo, part.mat, list.length); list.forEach((it, j) => { im.setMatrixAt(j, it.m.clone().multiply(part.mtx)); if (it.c) im.setColorAt(j, it.c); }); im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); grp.add(im); }
+    }
+    this.cur = null;
     if (bushMtx.length) { const im = new THREE.InstancedMesh(this.bushGeo, this.leafMat, bushMtx.length); bushMtx.forEach((mt, j) => im.setMatrixAt(j, mt)); im.castShadow = true; im.computeBoundingSphere(); grp.add(im); }
     return grp;
   }
@@ -231,12 +244,45 @@ export class Builder {
     if (N) piece(cx - hw, y, cx + hw, cz - hw);
   }
 
+  /** coloca um modelo pronto no lugar do objeto: a frente vira para longe da parede */
+  place(name: string, o: Obj, front: [number, number] | null, fit: 'uniform' | 'stretch', opt: { y?: number; yaw?: number; len?: number; color?: THREE.Color; cx?: number; cz?: number } = {}) {
+    const md = this.models[name]; if (!md || !this.cur) return false;
+    const W = o.w, D = o.h;
+    let yaw = opt.yaw ?? 0;
+    if (front) { // lado com parede
+      const wallAt = (x: number, y: number) => { const t = this.t(x, y); return t === T.WALL || t === T.WINDOW || t === T.DOOR; };
+      let n = 0, sth = 0, w = 0, e = 0;
+      for (let i = o.x; i < o.x + W; i++) { if (wallAt(i, o.y - 1)) n++; if (wallAt(i, o.y + D)) sth++; }
+      for (let j = o.y; j < o.y + D; j++) { if (wallAt(o.x - 1, j)) w++; if (wallAt(o.x + W, j)) e++; }
+      const hor = W >= D;
+      let d: [number, number];
+      if (name === 'f_cama') d = hor ? (w >= e ? [1, 0] : [-1, 0]) : n >= sth ? [0, 1] : [0, -1];
+      else if (hor) d = n >= sth ? [0, 1] : [0, -1]; else d = w >= e ? [1, 0] : [-1, 0];
+      yaw = Math.atan2(d[0], d[1]) - Math.atan2(front[0], front[1]);
+    }
+    const q = Math.round(yaw / (Math.PI / 2)); const swap = Math.abs(q) % 2 === 1;
+    const sx = md.size.x, sz = md.size.z; const tw = (swap ? D : W) - 0.1, td = (swap ? W : D) - 0.1;
+    let kx = tw / sx, kz = td / sz, ky = 1;
+    if (opt.len) { const k = opt.len / Math.max(sx, sz); kx = kz = ky = k; }
+    else if (fit === 'uniform') { const k = Math.min(kx, kz, 1.15); kx = kz = ky = k; }
+    else { kx = Math.min(kx, 1.6); kz = Math.min(kz, 1.6); ky = Math.min(1.1, Math.sqrt(kx * kz)); }
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(opt.cx ?? o.x + W / 2, opt.y ?? 0.08, opt.cz ?? o.y + D / 2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(kx, ky, kz));
+    let list = this.cur.get(name); if (!list) { list = []; this.cur.set(name, list); } list.push({ m, c: opt.color });
+    return true;
+  }
+
   /* ── móveis / objetos ── */
   obj(bag: Bag, o: Obj) {
     const r = (n: number) => hash(o.x, o.y, n + 900);
     const X = o.x, Z = o.y, W = o.w, D = o.h; const hor = W >= D;
     const B = (k: string, a: number, b: number, c: number, d: number, e: number, f: number, col = [1, 1, 1], s = 1) => bag.get(k).box(X + a, b, Z + c, X + d, e, Z + f, s, col);
     const fl = 0.08; const C = (h: string) => hex(h);
+    const MODEL: Partial<Record<string, [string, [number, number] | null, 'uniform' | 'stretch']>> = { geladeira: ['f_geladeira', [0, 1], 'uniform'], fogao: ['f_fogao', [0, 1], 'uniform'], cama: ['f_cama', [1, 0], 'stretch'], sofa: ['f_sofa', [1, 0], 'stretch'], estante: ['f_estante', [0, 1], 'stretch'], mesa: ['f_mesa', null, 'stretch'] };
+    const mm = MODEL[o.type];
+    if (mm && this.place(mm[0], o, mm[1], mm[2], o.type === 'mesa' ? { yaw: W >= D ? Math.PI / 2 : 0 } : {})) {
+      if (o.type === 'mesa') { const hor2 = W >= D; for (const sgn of [-1, 1]) this.place('f_cadeira', o, null, 'uniform', { len: 0.95, yaw: hor2 ? (sgn > 0 ? Math.PI : 0) : (sgn > 0 ? -Math.PI / 2 : Math.PI / 2), cx: hor2 ? o.x + W / 2 : o.x + W / 2 + sgn * 0.75, cz: hor2 ? o.y + D / 2 + sgn * 0.75 : o.y + D / 2 }); }
+      return;
+    }
     switch (o.type) {
       case 'geladeira': B('solid', 0.1, fl, 0.1, 0.9, 1.85, 0.9, C('#d9d8d2')); B('solid', 0.2, 1.2, 0.88, 0.25, 1.6, 0.93, C('#888')); break;
       case 'fogao': B('solid', 0.08, fl, 0.08, 0.92, 0.9, 0.92, C('#d4d2cc')); B('solid', 0.1, 0.9, 0.1, 0.9, 0.93, 0.9, C('#202020')); break;
@@ -283,6 +329,19 @@ export class Builder {
     }
   }
   car(bag: Bag, o: Obj, r: (n: number) => number) {
+    if (o.type === 'carro' && r(30) < 0.62) {
+      const name = r(31) < 0.6 ? 'car_sedan' : 'car_muscle'; const md = this.models[name];
+      if (md && this.cur) {
+        const yaw = (o.rot ? Math.PI / 2 : 0) + (r(7) < 0.5 ? Math.PI : 0) + (r(8) - 0.5) * 0.3 + (md.size.z > md.size.x ? Math.PI / 2 : 0);
+        const k = 3.4 / Math.max(md.size.x, md.size.z);
+        const tints = [[1, 1, 1], [0.55, 0.6, 0.72], [0.42, 0.42, 0.44], [0.72, 0.66, 0.55], [0.35, 0.42, 0.36], [0.85, 0.85, 0.85]];
+        const tc = tints[Math.floor(r(32) * tints.length)]; const dirt = 0.7 + r(33) * 0.25;
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(o.x + o.w / 2, 0.02, o.y + o.h / 2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw), new THREE.Vector3(k, k, k));
+        let list = this.cur.get(name); if (!list) { list = []; this.cur.set(name, list); } list.push({ m, c: new THREE.Color(tc[0] * dirt, tc[1] * dirt, tc[2] * dirt) });
+        if (r(12) < 0.25) bag.get('solid').box(o.x + o.w / 2 - 0.5, 0.01, o.y + o.h / 2 - 0.4, o.x + o.w / 2 + 0.3, 0.015, o.y + o.h / 2 + 0.3, 1, [0.08, 0.06, 0.05]);
+        return;
+      }
+    }
     // carro desenhado em espaço local e girado
     const local = new Bag();
     const paint = hex(o.color ?? '#555'); const dk = [0.05, 0.05, 0.05];

@@ -1,6 +1,6 @@
 /* Terra Morta — sons: gravações (passos, portas, vidro, madeira, golpes — Kenney, CC0) e sintetizados (gemidos, tiros, fogo). */
 import { ZED_URL } from './r3d/assets';
-const SFX: Record<string, number> = { step_grass: 5, step_concrete: 5, step_wood: 5, step_carpet: 5, door: 2, doorClose: 3, glass: 3, wood: 3, bang: 4, hit: 4, shove: 3, hammer: 3, click: 1, reload: 1, bandage: 3, creak: 3, chop: 1, equip: 2, metal: 3 };
+const SFX: Record<string, number> = { step_grass: 5, step_concrete: 5, step_wood: 5, step_carpet: 5, door: 2, doorClose: 3, glass: 3, wood: 3, bang: 4, hit: 4, shove: 3, hammer: 3, click: 1, reload: 4, bandage: 3, creak: 3, chop: 1, equip: 2, metal: 3, gun: 3, shotgun: 3, rifle: 3, groan: 8, zscream: 4, bite: 4, amb_wind: 1, amb_crows: 1, amb_dog: 1, alarm: 1 };
 export class ZAudio {
   samples = new Map<string, AudioBuffer[]>();
   ctx: AudioContext | null = null; master: GainNode | null = null; noiseBuf: AudioBuffer | null = null; amb: AudioBufferSourceNode | null = null; on = true;
@@ -16,14 +16,24 @@ export class ZAudio {
   }
   async loadSamples() {
     const c = this.ctx; if (!c) return;
-    await Promise.all(Object.entries(SFX).map(async ([k, n]) => { const list: AudioBuffer[] = []; for (let i = 0; i < n; i++) { try { const cache = await caches.open('vivalo-zed-v2').catch(() => null); const url = `${ZED_URL}sfx/${k}_${i}.mp3`; let r = await cache?.match(url); if (!r) { r = await fetch(url); if (r.ok) cache?.put(url, r.clone()); } if (r?.ok) list.push(await c.decodeAudioData(await r.arrayBuffer())); } catch { /* sem som */ } } if (list.length) this.samples.set(k, list); }));
+    void 0;
+    await Promise.all(Object.entries(SFX).map(async ([k, n]) => { const list: AudioBuffer[] = []; for (let i = 0; i < n; i++) { try { const cache = await caches.open('vivalo-zed-v3').catch(() => null); const url = `${ZED_URL}sfx/${k}_${i}.mp3`; let r = await cache?.match(url); if (!r) { r = await fetch(url); if (r.ok) cache?.put(url, r.clone()); } if (r?.ok) list.push(await c.decodeAudioData(await r.arrayBuffer())); } catch { /* sem som */ } } if (list.length) this.samples.set(k, list); }));
+    this.ambience();
+  }
+  ambTimer: ReturnType<typeof setTimeout> | null = null; wind: AudioBufferSourceNode | null = null;
+  ambience() {
+    const c = this.ctx; const w = this.samples.get('amb_wind')?.[0]; if (!c || !w) return;
+    try { this.amb?.stop(); } catch { /* */ }
+    const s = c.createBufferSource(); s.buffer = w; s.loop = true; const g = c.createGain(); g.gain.value = 0.22; s.connect(g); g.connect(this.master!); s.start(); this.wind = s;
+    const tick = () => { if (!this.ctx) return; if (this.on) this.sample(Math.random() < 0.6 ? 'amb_crows' : 'amb_dog', 0.12 + Math.random() * 0.12); this.ambTimer = setTimeout(tick, 25000 + Math.random() * 50000); };
+    this.ambTimer = setTimeout(tick, 15000);
   }
   sample(k: string, vol: number) {
     const list = this.samples.get(k); const c = this.ctx; if (!list?.length || !c) return false;
     const s = c.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)]; s.playbackRate.value = 0.92 + Math.random() * 0.16;
     const g = c.createGain(); g.gain.value = Math.min(1.2, vol); s.connect(g); g.connect(this.master!); s.start(); return true;
   }
-  stop() { try { this.amb?.stop(); this.ctx?.close(); } catch { /* noop */ } this.ctx = null; }
+  stop() { if (this.ambTimer) clearTimeout(this.ambTimer); try { this.wind?.stop(); this.amb?.stop(); this.ctx?.close(); } catch { /* noop */ } this.ctx = null; }
   ambient() {
     const c = this.ctx!; const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
     const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380; const g = c.createGain(); g.gain.value = 0.05;

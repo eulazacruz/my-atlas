@@ -487,6 +487,7 @@ export class World {
       p.wounds.push({ kind: w, heal: w === 'scratch' ? 10 : w === 'cut' ? 24 : 999, band: false, dirty: 0, clean: false, inf: false });
       const chance = w === 'bite' ? 1 : w === 'cut' ? 0.22 : 0.06;
       if (!p.zinf && !human && Math.random() < chance) p.zinf = 0.01;
+      if (w === 'bite' && !human) this.sound('bite', p.x, p.y);
       this.say(human ? (w === 'cut' ? 'Você foi ferido!' : 'Você levou um golpe.') : w === 'bite' ? 'Você foi MORDIDO.' : w === 'cut' ? 'Você levou um corte profundo.' : 'Você levou um arranhão.', w === 'bite' ? '#ef4444' : '#f97316');
     }
     void zx; void zy;
@@ -526,7 +527,7 @@ export class World {
         }
         let seenN: Npc | null = null;
         if (!seen) for (const n of people) { const d = Math.hypot(n.x - z.x, n.y - z.y); const sight = (light > 0.5 ? 12 : 5) * T0.sight; if ((d < sight || d < 2) && this.los(z.x, z.y, n.x, n.y)) { seenN = n; break; } }
-        if (seen) { if (z.st !== 'chase') this.sound('groan', z.x, z.y, 0.8); z.st = 'chase'; z.target = seen.id; z.tx = seen.x; z.ty = seen.y; z.last = 6; }
+        if (seen) { if (z.st !== 'chase') this.sound(Math.random() < 0.45 ? 'zscream' : 'groan', z.x, z.y, 0.8); z.st = 'chase'; z.target = seen.id; z.tx = seen.x; z.ty = seen.y; z.last = 6; }
         else if (seenN) { z.st = 'chase'; z.target = `n:${seenN.id}`; z.tx = seenN.x; z.ty = seenN.y; z.last = 6; }
         else if (z.st === 'chase') { z.last -= 0.4; if (z.last <= 0) { z.st = 'invest'; } }
         for (const n of this.noises) { const d = Math.hypot(n.x - z.x, n.y - z.y); if (d < n.r && z.st !== 'chase') { z.st = 'invest'; z.tx = n.x + (Math.random() - 0.5) * 2; z.ty = n.y + (Math.random() - 0.5) * 2; } }
@@ -663,6 +664,8 @@ export class World {
           this.spawnZ(s.x + (Math.random() - 0.5) * 3, s.y + (Math.random() - 0.5) * 3, Math.random() < 0.1 ? 'runner' : Math.random() < 0.1 ? 'crawler' : 'walker');
         }
       }
+      // alarme de carro disparando por perto: chama os mortos para lá
+      if (Math.random() < 0.12) { const p0 = [...this.players.values()].find((q) => !q.dead); if (p0) { const cars = this.m.objs.filter((o) => o.type === 'carro' && Math.hypot(o.x - p0.x, o.y - p0.y) > 14 && Math.hypot(o.x - p0.x, o.y - p0.y) < 45); const car = cars[Math.floor(Math.random() * cars.length)]; if (car) { this.sound('alarm', car.x + 1, car.y + 0.5, 1); this.noise(car.x + 1, car.y + 0.5, 34); this.say('Um alarme de carro disparou por perto…', '#fbbf24'); } } }
       if (day >= 4 && Math.random() < 0.04 && [...this.npcs.values()].filter((n) => n.role === 'saqueador' && !n.dead).length < 6) raiders(this);
       // helicóptero entre o dia 2 e o 4
       if (!this.heliDone && day >= 2 && day <= 4 && Math.random() < 0.06 && this.story.ch < 5) {

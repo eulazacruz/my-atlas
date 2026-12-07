@@ -255,7 +255,7 @@ export class View3D {
       animated++; r.a.root.visible = r.seen > 0.02 && animated < 70;
       const tgt = z.target ? w.players.get(z.target) : null;
       const attacking = !!tgt && Math.hypot(tgt.x - z.x, tgt.y - z.y) < 1.3 && z.st === 'chase';
-      r.a.update(dt, { x: sm.x, y: sm.y, dir: z.dir, speed: z.stun > 0 ? 0 : sp, down: z.down > 0, crawl: z.type === 'crawler', attack: attacking || z.st === 'bang', hit: z.stun > 0 ? Math.min(1, z.stun * 3) : 0 }, z.type);
+      r.a.update(dt, { x: sm.x, y: sm.y, dir: z.dir, speed: z.stun > 0 ? 0 : sp, down: z.down > 0, crawl: z.type === 'crawler', attack: attacking || z.st === 'bang', alert: z.st === 'chase', hit: z.stun > 0 ? Math.min(1, z.stun * 3) : 0 }, z.type);
       r.a.root.position.y = this.floorY(sm.x, sm.y);
     }
     // corpos (perto) com a pose da morte

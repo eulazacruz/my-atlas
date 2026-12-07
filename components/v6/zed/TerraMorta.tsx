@@ -43,7 +43,7 @@ export function TerraMorta() {
   const begin = async (m: Mode, spec?: CharSpec) => {
     setErr(null); setMode(m);
     let entry = m === 'coop' ? coop : solo;
-    if (!entry) entry = put('zworld', { title: 'Terra Morta', private: m === 'solo', data: { mode: m, seed: Math.floor(Math.random() * 2 ** 31), mapv: 2, started: new Date().toISOString() } })!;
+    if (!entry) entry = put('zworld', { title: 'Terra Morta', private: m === 'solo', data: { mode: m, seed: Math.floor(Math.random() * 2 ** 31), mapv: 3, started: new Date().toISOString() } })!;
     const ce = myChar(entry.id);
     if (!ce && !spec) { setScreen('create'); return; }
     setScreen('loading');
@@ -122,6 +122,7 @@ export function TerraMorta() {
           <div className="min-w-0 flex-1 text-white">
             <p className="text-[17px] font-bold">{m === 'coop' ? 'Mundo do casal' : 'Solo'}</p>
             <p className="text-[12.5px] text-white/55">{entry ? `Dia ${entry.data.day ?? 1}${c ? ` · ${c.data.p?.name}` : ''}${o ? ` · ${o.data.p?.name}` : ''}` : m === 'coop' ? `Você e ${firstName(partner?.displayName ?? 'seu par')} na mesma cidade, ao mesmo tempo` : 'Só você contra eles'}</p>
+            {entry && (entry.data.mapv ?? 1) < 3 && <p className="mt-0.5 text-[11.5px] font-semibold text-amber-300">🆕 Cidade nova com prédios abandonados — toque em Recomeçar para ver</p>}
             {m === 'coop' && partnerOnline && <p className="mt-0.5 text-[12px] font-semibold text-emerald-400">● {firstName(partner?.displayName ?? 'Seu par')} está jogando agora</p>}
           </div>
         </div>

@@ -132,14 +132,14 @@ export const isRifle = (id?: string | null) => !!id && ['espingarda', 'rifle', '
 export interface ActorState {
   x: number; y: number; dir: number; speed: number; // tiles/s
   run?: boolean; sneak?: boolean; dead?: boolean; down?: boolean; sleeping?: boolean; busy?: 'work' | 'pickup' | null;
-  weapon?: string | null; gun?: boolean; swing?: number; shot?: number; hit?: number; attack?: boolean; crawl?: boolean; burn?: boolean;
+  weapon?: string | null; gun?: boolean; swing?: number; shot?: number; hit?: number; attack?: boolean; crawl?: boolean; burn?: boolean; alert?: boolean;
 }
 
 export class Actor {
   root = new THREE.Group(); model: THREE.Object3D; mixer: THREE.AnimationMixer; bones: Record<string, THREE.Bone> = {};
   body: THREE.SkinnedMesh; u: Record<string, THREE.IUniform>; acts = new Map<string, THREE.AnimationAction>();
   base = ''; once: THREE.AnimationAction | null = null; deathPlayed = false; aimW = 0; hairObj: THREE.Object3D[] = []; weaponId: string | null = null; weaponObj: THREE.Object3D | null = null;
-  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0;
+  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; zv = 0; lastHit = 0; wasAlert = false; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0;
   constructor(public A: ZAssets, public sex: 'm' | 'f') {
     const src = sex === 'm' ? A.m : A.f;
     this.model = skClone(src.scene);
@@ -197,6 +197,7 @@ export class Actor {
       (u.uShirt.value as THREE.Color).set('#1f2833'); (u.uPants.value as THREE.Color).set('#1a1f26'); u.uSleeve.value = 2;
     }
     const bl = zt === 'bloated' ? 1.18 : 1; this.model.scale.set(bl, 1, bl);
+    this.zv = zombie ? zombie.seed % 4 === 0 ? 1 : zombie.seed % 4 === 1 ? 2 : 0 : 0;
     void head;
   }
   attachHead(o: THREE.Object3D, up: number, fwd: number) {
@@ -278,16 +279,20 @@ export class Actor {
     const want = Math.PI / 2 - s.dir;
     let d = want - this.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
     this.root.rotation.y += d * Math.min(1, dt * (zombie ? 8 : 14));
-    if (s.dead) { this.die(zombie ? (this.sex === 'f' ? 'death_f' : 'death_m') : this.sex === 'f' ? 'death_f' : 'death_m'); this.mixer.update(dt); this.u.uHit.value = 0; return; }
+    if (s.dead) { this.die(zombie && this.zv !== 1 ? 'z2_die' : this.sex === 'f' ? 'death_f' : 'death_m'); this.mixer.update(dt); this.u.uHit.value = 0; return; }
     if (this.deathPlayed) this.revive();
     // base
     if (zombie) {
+      const v2 = this.zv !== 1; // a maioria usa as animações novas (Mixamo)
       if (s.crawl || zombie === 'crawler') this.setBase('z_crawl', Math.max(0.4, s.speed / 0.5));
       else if (s.down) this.setBase('z_crawl', 0.3);
-      else if (s.speed < 0.1) this.setBase('z_idle');
-      else if (s.speed > 2.2) this.setBase('z_run', Math.min(1.6, s.speed / 3.2));
-      else this.setBase('z_walk', Math.max(0.5, s.speed / 0.55));
-      if (s.attack && (!this.once || !this.once.isRunning())) this.playOnce('z_bite', true, 2.2);
+      else if (s.speed < 0.1) this.setBase(v2 ? (this.zv === 2 ? 'z2_idle2' : 'z2_idle') : 'z_idle');
+      else if (s.speed > 2.2) this.setBase(v2 ? 'z2_run' : 'z_run', v2 ? Math.min(1.5, s.speed / 3.4) : Math.min(1.6, s.speed / 3.2));
+      else this.setBase(v2 ? 'z2_walk' : 'z_walk', v2 ? Math.max(0.6, s.speed / 0.75) : Math.max(0.5, s.speed / 0.55));
+      if (s.attack && (!this.once || !this.once.isRunning())) this.playOnce(v2 ? `z2_atk${1 + Math.floor(Math.random() * 3)}` : 'z_bite', s.speed > 0.2, v2 ? 1.9 : 2.2);
+      if ((s.hit ?? 0) > 0.5 && this.lastHit <= 0.5 && v2) this.playOnce('z2_hit', true, 2.4);
+      if (s.alert && !this.wasAlert && v2 && Math.random() < 0.35 && (!this.once || !this.once.isRunning())) this.playOnce('z2_scream', true, 1.6);
+      this.lastHit = s.hit ?? 0; this.wasAlert = !!s.alert;
     } else {
       const f = this.sex === 'f' ? '_f' : '_m';
       if (s.sleeping) this.setBase('sit', 0.6);

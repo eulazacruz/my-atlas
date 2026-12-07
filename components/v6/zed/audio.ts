@@ -1,5 +1,8 @@
-/* Terra Morta — sons sintetizados (sem arquivos): gemidos, tiros, golpes, vidro, portas e ambiente. */
+/* Terra Morta — sons: gravações (passos, portas, vidro, madeira, golpes — Kenney, CC0) e sintetizados (gemidos, tiros, fogo). */
+import { ZED_URL } from './r3d/assets';
+const SFX: Record<string, number> = { step_grass: 5, step_concrete: 5, step_wood: 5, step_carpet: 5, door: 2, doorClose: 3, glass: 3, wood: 3, bang: 4, hit: 4, shove: 3, hammer: 3, click: 1, reload: 1, bandage: 3, creak: 3, chop: 1, equip: 2, metal: 3 };
 export class ZAudio {
+  samples = new Map<string, AudioBuffer[]>();
   ctx: AudioContext | null = null; master: GainNode | null = null; noiseBuf: AudioBuffer | null = null; amb: AudioBufferSourceNode | null = null; on = true;
   init() {
     if (this.ctx) return;
@@ -8,8 +11,17 @@ export class ZAudio {
       this.ctx = new C(); this.master = this.ctx.createGain(); this.master.gain.value = 0.55; this.master.connect(this.ctx.destination);
       const len = this.ctx.sampleRate * 2; this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      this.ambient();
+      this.ambient(); void this.loadSamples();
     } catch { this.ctx = null; }
+  }
+  async loadSamples() {
+    const c = this.ctx; if (!c) return;
+    await Promise.all(Object.entries(SFX).map(async ([k, n]) => { const list: AudioBuffer[] = []; for (let i = 0; i < n; i++) { try { const cache = await caches.open('vivalo-zed-v2').catch(() => null); const url = `${ZED_URL}sfx/${k}_${i}.mp3`; let r = await cache?.match(url); if (!r) { r = await fetch(url); if (r.ok) cache?.put(url, r.clone()); } if (r?.ok) list.push(await c.decodeAudioData(await r.arrayBuffer())); } catch { /* sem som */ } } if (list.length) this.samples.set(k, list); }));
+  }
+  sample(k: string, vol: number) {
+    const list = this.samples.get(k); const c = this.ctx; if (!list?.length || !c) return false;
+    const s = c.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)]; s.playbackRate.value = 0.92 + Math.random() * 0.16;
+    const g = c.createGain(); g.gain.value = Math.min(1.2, vol); s.connect(g); g.connect(this.master!); s.start(); return true;
   }
   stop() { try { this.amb?.stop(); this.ctx?.close(); } catch { /* noop */ } this.ctx = null; }
   ambient() {
@@ -42,6 +54,8 @@ export class ZAudio {
   }
   play(k: string, vol: number) {
     if (!this.ctx || !this.on || vol < 0.02) return;
+    if (this.sample(k, vol)) { if (k === 'hit') this.tone(120, 50, 0.12, 'sine', 0.3 * vol); return; }
+    if (k.startsWith('step_')) return;
     switch (k) {
       case 'groan': return this.groan(vol);
       case 'gun': this.noise(0.25, 1800, 'lowpass', 0.9 * vol); this.tone(160, 40, 0.18, 'square', 0.35 * vol); return;

@@ -825,7 +825,7 @@ export class World {
     if (def.cat === 'light') { p.flash = !p.flash; if (p.flash && (it.bat ?? 0) <= 0) { const b = p.inv.findIndex((x) => x.d === 'pilha'); if (b >= 0) { it.bat = 100; this.takeFromInv(p, b, 1); } else { p.flash = false; return this.say('A lanterna está sem pilhas.'); } } return; }
     if (def.cat === 'bag') { p.bag = p.bag === k ? -1 : k; return this.say(p.bag === k ? `${def.name} nas costas.` : 'Mochila guardada.'); }
     if (def.cat === 'wear') { p.wear = p.wear.includes(k) ? p.wear.filter((x) => x !== k) : [...p.wear, k]; return; }
-    if (def.cat === 'melee' || def.cat === 'gun' || it.d === 'molotov' || it.d === 'pedra') { p.hand = p.hand === k ? -1 : k; return; }
+    if (def.cat === 'melee' || def.cat === 'gun' || it.d === 'molotov' || it.d === 'pedra') { p.hand = p.hand === k ? -1 : k; if (p.hand === k) this.sound('equip', p.x, p.y, 0.5); return; }
   }
   doBandage(p: Player, w: number, d: string) {
     const wound = p.wounds[w]; const k = p.inv.findIndex((x) => x.d === d); if (!wound || k < 0) return;

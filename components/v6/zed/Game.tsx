@@ -63,6 +63,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
   const [storySeen, setStorySeen] = useState(-1);
   const storySeenRef = useRef(-1); storySeenRef.current = storySeen;
   const autoRun = useRef(false);
+  const stepAcc = useRef(0);
   const touch = useRef(typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
   const keys = useRef(new Set<string>());
   const attackHeld = useRef(false);
@@ -139,6 +140,11 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
       // sons
       if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : 26))); }
       world.sounds = [];
+      // passos do jogador conforme o chão
+      if (p && p.moving && !p.dead) {
+        stepAcc.current += dt; const iv = p.run ? 0.31 : p.sneak ? 0.62 : 0.46;
+        if (stepAcc.current > iv) { stepAcc.current = 0; const t = world.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))]; const surf = t === T.WOOD || t === T.BRIDGE ? 'wood' : t === T.CARPET ? 'carpet' : t === T.GRASS || t === T.DIRT || t === T.FIELD || t === T.CROPS || t === T.SAND ? 'grass' : 'concrete'; audio.play(`step_${surf}`, p.sneak ? 0.12 : p.run ? 0.42 : 0.28); }
+      }
       const c = cv.current; const v = v3.current; const c3 = cv3.current;
       if (v && c3) {
         const W = c3.clientWidth, H = c3.clientHeight;
@@ -356,6 +362,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
                       <summary className="font-bold text-white/80">Como jogar</summary>
                       <p className="mt-1">Arraste à esquerda para andar; ⚔️ ataca (segure para continuar); 🏃 corre; 🥷 agacha; a barra de baixo troca de arma ou liga a lanterna; os botões dourados mostram o que dá para fazer perto de você.</p>
                       <p className="mt-1">Teclado: WASD anda, Shift corre, mouse mira, clique/Espaço ataca, E interage, R recarrega, F lanterna, C agacha, I itens, M mapa, roda do mouse dá zoom.</p>
+                      <p className="mt-1">Créditos 3D e som: Quaternius e Kenney (CC0); prédios abandonados por vinish.dev (CC BY 4.0); animações do zumbi via OpenGameArt (CC0).</p>
                       <p className="mt-1">Barulho atrai zumbis (tiros muito!). Barrique portas e janelas com martelo, tábuas e pregos. Mordida é fatal; arranhões e cortes podem infectar.</p>
                     </details>
                   </div>

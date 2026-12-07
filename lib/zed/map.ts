@@ -29,7 +29,16 @@ export type ObjType = 'geladeira' | 'armario' | 'fogao' | 'pia' | 'mesa' | 'cade
 export interface Obj { id: number; x: number; y: number; w: number; h: number; type: ObjType; loot?: string; solid: boolean; color?: string; rot?: number; water?: boolean; fire?: boolean; gas?: boolean; bed?: boolean; wood?: boolean; grow?: number; built?: boolean }
 export interface Building { id: number; x: number; y: number; w: number; h: number; kind: string; name: string; roof: string; prefab?: number; rot?: number }
 /** prédios prontos do kit da cidade (largura x profundidade em tiles) */
-export const PREFABS = [{ name: 'Building_Large_2', w: 21, h: 17 }, { name: 'Building_Medium_2_001', w: 15, h: 13 }, { name: 'Building_Small_1', w: 13, h: 15 }];
+export const PREFABS: { name: string; w: number; h: number; src: 'city' | 'ruins'; label?: string }[] = [
+  { name: 'Building_Large_2', w: 21, h: 17, src: 'city' }, { name: 'Building_Medium_2_001', w: 15, h: 13, src: 'city' }, { name: 'Building_Small_1', w: 13, h: 15, src: 'city' },
+  // prédios abandonados (vinish.dev, CC BY 4.0)
+  { name: 'abandoned-factory', w: 22, h: 15, src: 'ruins', label: 'Fábrica abandonada' }, { name: 'abandoned-apartment-block', w: 15, h: 13, src: 'ruins', label: 'Conjunto residencial' },
+  { name: 'abandoned-school', w: 21, h: 15, src: 'ruins', label: 'Colégio fechado' }, { name: 'derelict-warehouse', w: 17, h: 18, src: 'ruins', label: 'Armazém em ruínas' },
+  { name: 'abandoned-gas-station', w: 17, h: 12, src: 'ruins', label: 'Posto abandonado' }, { name: 'abandoned-diner', w: 16, h: 9, src: 'ruins', label: 'Lanchonete da Estrada' },
+  { name: 'abandoned-storefront', w: 9, h: 14, src: 'ruins', label: 'Loja saqueada' }, { name: 'collapsed-shack', w: 8, h: 6, src: 'ruins', label: 'Barraco desabado' },
+  { name: 'boarded-up-house', w: 11, h: 12, src: 'ruins', label: 'Casa lacrada' },
+];
+const V3_ORDER = [0, 3, 4, 1, 5, 6, 2, 7, 8];
 export interface DoorState { open: boolean; locked: boolean; hp: number; bar: number; bhp?: number; broken?: boolean }
 export interface WinState { broken: boolean; bar: number; hp: number; bhp?: number }
 export interface Zone { x: number; y: number; w: number; h: number; name: string }
@@ -235,12 +244,12 @@ export function generate(seed: number, ver = 1): GameMap {
       continue;
     }
     // centro (mapa v2): prédios altos fechados
-    if (ver >= 2 && prefabs < 7 && bk.d < 80 && hash(bk.x, bk.y, seed + 41) < 0.7) {
-      const k = prefabs % PREFABS.length; const pf = PREFABS[k]; prefabs++;
+    if (ver >= 2 && prefabs < (ver >= 3 ? 9 : 7) && bk.d < (ver >= 3 ? 95 : 80) && hash(bk.x, bk.y, seed + 41) < 0.7) {
+      const k = ver >= 3 ? V3_ORDER[prefabs % V3_ORDER.length] : prefabs % 3; const pf = PREFABS[k]; prefabs++;
       rect(bk.x - 1, bk.y - 1, bk.w + 2, bk.h + 2, T.SIDEWALK);
       const x = bk.x + Math.floor((bk.w - pf.w) / 2), y = bk.y + Math.floor((bk.h - pf.h) / 2);
       const id = buildings.length;
-      buildings.push({ id, x, y, w: pf.w, h: pf.h, kind: 'predio', name: PREDIOS[(prefabs - 1) % PREDIOS.length], roof: '#333', prefab: k, rot: 0 });
+      buildings.push({ id, x, y, w: pf.w, h: pf.h, kind: 'predio', name: pf.label ?? PREDIOS[(prefabs - 1) % PREDIOS.length], roof: '#333', prefab: k, rot: 0 });
       for (let j = y; j < y + pf.h; j++) for (let i = x; i < x + pf.w; i++) { set(i, j, T.WALL); bld[idx(i, j)] = id; }
       for (let q = 0; q < 4; q++) spawns.push({ x: bk.x + R.f() * bk.w, y: q % 2 ? bk.y - 0.5 : bk.y + bk.h + 0.5, w: 2 });
       continue;
@@ -250,6 +259,12 @@ export function generate(seed: number, ver = 1): GameMap {
     const lw = Math.floor(bk.w / cols), lh = Math.floor(bk.h / rows);
     for (let a = 0; a < cols; a++) for (let c = 0; c < rows; c++) {
       const x0 = bk.x + a * lw, y0 = bk.y + c * lh;
+      if (ver >= 3 && lw >= 9 && lh >= 7 && R.chance(0.07)) { // barraco desabado
+        const pf = PREFABS[10]; const x = x0 + Math.floor((lw - pf.w) / 2), y = y0 + Math.floor((lh - pf.h) / 2); const id = buildings.length;
+        buildings.push({ id, x, y, w: pf.w, h: pf.h, kind: 'predio', name: pf.label!, roof: '#333', prefab: 10, rot: 0 });
+        for (let j = y; j < y + pf.h; j++) for (let i = x; i < x + pf.w; i++) { set(i, j, T.WALL); bld[idx(i, j)] = id; }
+        continue;
+      }
       if (R.chance(0.08)) { // terreno baldio / pracinha
         for (let k = 0; k < 4; k++) { const i = x0 + R.int(1, lw - 2), j = y0 + R.int(1, lh - 2); if (get(i, j) === T.GRASS) set(i, j, R.chance(0.5) ? T.TREE : T.BUSH); }
         continue;

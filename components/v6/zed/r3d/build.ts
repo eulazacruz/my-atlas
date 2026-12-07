@@ -97,7 +97,7 @@ export class Builder {
     (this.leafMat as THREE.MeshStandardMaterial).color?.set(0x6a7a4c); patchCarve(this.leafMat, 'bush');
     const bg = new THREE.IcosahedronGeometry(0.55, 1); const pa = bg.getAttribute('position'); for (let i = 0; i < pa.count; i++) { const s = 0.8 + hash(i, 3, 9) * 0.4; pa.setXYZ(i, pa.getX(i) * s, Math.max(-0.1, pa.getY(i) * s * 0.8) + 0.4, pa.getZ(i) * s); } bg.computeVertexNormals(); this.bushGeo = bg;
     this.doorProto = A.city.scene.getObjectByName('Door_1') ?? null;
-    this.prefabs = PREFABS.map((p) => A.city.scene.getObjectByName(p.name) ?? null);
+    this.prefabs = PREFABS.map((p) => (p.src === 'ruins' ? A.ruins?.scene : A.city.scene)?.getObjectByName(p.name) ?? null);
     for (const pf of this.prefabs) pf?.traverse((n) => { const me = n as THREE.Mesh; if (me.isMesh) { const ms = Array.isArray(me.material) ? me.material : [me.material]; ms.forEach((x) => patchCarve(x, 'pf' + x.name)); } });
   }
 

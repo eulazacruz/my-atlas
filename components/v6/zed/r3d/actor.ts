@@ -139,7 +139,7 @@ export class Actor {
   root = new THREE.Group(); model: THREE.Object3D; mixer: THREE.AnimationMixer; bones: Record<string, THREE.Bone> = {};
   body: THREE.SkinnedMesh; u: Record<string, THREE.IUniform>; acts = new Map<string, THREE.AnimationAction>();
   base = ''; once: THREE.AnimationAction | null = null; deathPlayed = false; aimW = 0; hairObj: THREE.Object3D[] = []; weaponId: string | null = null; weaponObj: THREE.Object3D | null = null;
-  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0;
+  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0;
   constructor(public A: ZAssets, public sex: 'm' | 'f') {
     const src = sex === 'm' ? A.m : A.f;
     this.model = skClone(src.scene);
@@ -236,10 +236,10 @@ export class Actor {
       o = holder;
     } else {
       o = meleeMesh(id, this.A);
-      const holder = new THREE.Group(); holder.add(o); holder.rotation.set(-Math.PI / 2, 0, 0); holder.position.set(0, 0.08, 0.0); o = holder;
+      const holder = new THREE.Group(); holder.add(o); holder.userData.melee = true; o = holder;
     }
     o.traverse((n) => { if ((n as THREE.Mesh).isMesh) (n as THREE.Mesh).castShadow = true; });
-    if (o.userData.gun) this.root.add(o); else this.hand.add(o);
+    if (o.userData.gun || o.userData.melee) this.root.add(o); else this.hand.add(o);
     this.weaponObj = o;
   }
 
@@ -295,7 +295,7 @@ export class Actor {
       else if (s.speed < 0.1) this.setBase('idle' + f);
       else if (s.speed > 3.6 || (s.run && s.speed > 2.9 && this.base === 'run' + f)) this.setBase('run' + f, Math.min(1.5, s.speed / 5));
       else this.setBase('walk' + f, Math.max(0.45, s.speed / (s.sneak ? 1.6 : 1.9)));
-      if ((s.swing ?? 0) > this.lastSwing + 0.01 && !s.gun) this.playOnce('punch', s.speed > 0.1, 1.6);
+      if ((s.swing ?? 0) > this.lastSwing + 0.01 && !s.gun) { this.playOnce('punch', s.speed > 0.1, 1.6); this.swingT = 0.38; }
       this.lastSwing = s.swing ?? 0;
     }
     this.u.uHit.value = Math.max(0, (s.hit ?? 0));
@@ -314,6 +314,21 @@ export class Actor {
       const hang = _q1.setFromEuler(new THREE.Euler(rifle ? 1.0 : 1.35, 0, 0));
       wo.quaternion.copy(hang).slerp(_q2.identity(), this.aimW);
     }
+    // arma branca: segue a mão; em repouso aponta para baixo e à frente, no golpe faz um arco de cima para baixo
+    if (wo?.userData.melee) {
+      this.root.updateMatrixWorld(true);
+      const hb = this.bones['hand_r']; hb.updateWorldMatrix(true, false);
+      const go = [0, 0.08, -0.02]; const hp = hb.localToWorld(_v1.set(go[0], go[1], go[2])); this.root.worldToLocal(hp);
+      wo.position.copy(hp);
+      this.swingT = Math.max(0, this.swingT - dt);
+      const k = this.swingT > 0 ? 1 - this.swingT / 0.38 : 1;
+      const th = this.weaponId === 'lanterna' ? 1.45 : this.swingT > 0 ? -0.5 + k * 2.6 : 2.1 + Math.sin(this.t * 2) * 0.04;
+      const axis = _v2.set(-0.18, Math.cos(th), Math.sin(th)).normalize();
+      wo.quaternion.setFromUnitVectors(_v1.set(0, 1, 0), axis);
+    }
+    // mão fechada segurando a arma
+    if (wo) { const ax = _v1.set(1, 0, 0); for (const f of ['index', 'middle', 'ring', 'pinky']) for (const j of ['01', '02', '03']) { const b = this.bones[`${f}_${j}_r`]; if (b) b.quaternion.multiply(_q1.setFromAxisAngle(ax, j === '01' ? 1.1 : 1.3)); } const th1 = this.bones['thumb_02_r']; if (th1) th1.quaternion.multiply(_q1.setFromAxisAngle(ax, 0.6)); }
+    this.t += dt;
     // clarão do tiro
     if ((s.shot ?? 0) > 0 && this.lastShot <= 0) this.muzzle();
     this.lastShot = s.shot ?? 0;

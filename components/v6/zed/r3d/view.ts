@@ -16,7 +16,7 @@ interface ActorRec { a: Actor; seen: number; lx: number; ly: number; sp: number;
 
 export class View3D {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
-  sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; spot: THREE.SpotLight; fireLights: THREE.PointLight[] = [];
+  sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; spot: THREE.SpotLight; fill: THREE.PointLight; fireLights: THREE.PointLight[] = [];
   B: Builder; chunks = new Map<number, ChunkRec>(); roofs = new Map<number, THREE.Group>(); pending: number[] = [];
   actors = new Map<string, ActorRec>(); pools: { m: Actor[]; f: Actor[] } = { m: [], f: [] };
   decals: THREE.InstancedMesh; decalN = -1; piles: THREE.InstancedMesh; flames: THREE.InstancedMesh; heli: THREE.Group | null = null;
@@ -37,7 +37,7 @@ export class View3D {
     const ss = quality >= 2 ? 2048 : 1024; this.sun.shadow.mapSize.set(ss, ss);
     const sc = this.sun.shadow.camera; sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 120; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
-    this.spot = new THREE.SpotLight(0xfff1d6, 0, 22, 0.42, 0.45, 1.2); this.spot.castShadow = quality >= 2; this.spot.shadow.mapSize.set(512, 512); this.spot.shadow.bias = -0.002;
+    this.spot = new THREE.SpotLight(0xfff1d6, 0, 17, 0.58, 0.55, 1.3); this.fill = new THREE.PointLight(0xffe9c8, 0, 6.5, 1.6); this.scene.add(this.fill); this.spot.castShadow = quality >= 2; this.spot.shadow.mapSize.set(512, 512); this.spot.shadow.bias = -0.002;
     this.scene.add(this.spot, this.spot.target);
     for (let i = 0; i < (quality >= 2 ? 4 : 2); i++) { const l = new THREE.PointLight(0xff8a3a, 0, 9, 1.4); this.fireLights.push(l); this.scene.add(l); }
     this.B = new Builder(A, w.m, quality);
@@ -192,8 +192,10 @@ export class View3D {
     // lanterna
     if (me.flash) {
       const fx = Math.cos(me.dir), fz = Math.sin(me.dir);
-      this.spot.position.set(me.x + fx * 0.3, 1.35, me.y + fz * 0.3); this.spot.target.position.set(me.x + fx * 10, 0, me.y + fz * 10); this.spot.intensity = 60 + Math.random() * 3;
-    } else this.spot.intensity = 0;
+      this.spot.position.set(me.x + fx * 0.35, 1.25, me.y + fz * 0.35); this.spot.target.position.set(me.x + fx * 6, 0.2, me.y + fz * 6); this.spot.intensity = 55 + Math.random() * 2;
+      // luz rebatida: clareia o cômodo em volta, principalmente dentro de casa
+      this.fill.position.set(me.x + fx * 1.6, 1.4, me.y + fz * 1.6); this.fill.intensity = (inside ? 3.2 : 1.6) * (1 - light * 0.7);
+    } else { this.spot.intensity = 0; this.fill.intensity = 0; }
     // fogo
     const fires = [...w.fires.values()].sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
     this.fireLights.forEach((l, i) => { const f = fires[i]; if (!f || Math.hypot(f.x - me.x, f.y - me.y) > 40) { l.intensity = 0; return; } l.position.set(f.x, 1.2, f.y); l.intensity = (f.camp ? 6 : 12) * (0.85 + Math.sin(this.t * 13 + i) * 0.1 + Math.random() * 0.08); });

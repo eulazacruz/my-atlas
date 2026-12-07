@@ -53,7 +53,7 @@ public class AtlasNativePlugin extends Plugin {
         final boolean imm = Boolean.TRUE.equals(call.getBoolean("immersive", false));
         getActivity().runOnUiThread(() -> {
             try {
-                int o = "landscape".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : "auto".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+                int o = "landscape".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : "auto".equals(mode) ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
                 getActivity().setRequestedOrientation(o);
                 View decor = getActivity().getWindow().getDecorView();
                 if (Build.VERSION.SDK_INT >= 30) {

@@ -132,7 +132,7 @@ export function AppShell() {
   const Screen = SCREENS[view];
   return (
     <>
-      <main className="mx-auto max-w-2xl px-4 pb-36 [zoom:var(--ts,1)]">
+      <main className="mx-auto max-w-2xl px-4 pb-36 [zoom:var(--ts,1)] wide:max-w-[1280px] wide:pb-10 wide:pl-[112px] wide:pr-6">
         <motion.div
           key={view + (view === 'col' || view === 'tool' ? param ?? '' : '')}
           initial={TAB_VIEWS.includes(view) ? { opacity: 0, scale: 0.985 } : { opacity: 0, x: 42, scale: 0.99 }}

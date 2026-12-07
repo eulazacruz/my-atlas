@@ -388,9 +388,11 @@ export function HomeScreen() {
       />
       <SeasonBanner />
 
-      {layout.order.filter((id) => !layout.hidden.includes(id) && homeAllowed(id, mods)).map((id) => (
-        <div key={id}>{blocks[id]}</div>
-      ))}
+      <div className="wide:columns-2 wide:gap-5 [&>div]:break-inside-avoid">
+        {layout.order.filter((id) => !layout.hidden.includes(id) && homeAllowed(id, mods)).map((id) => (
+          <div key={id} className="wide:inline-block wide:w-full">{blocks[id]}</div>
+        ))}
+      </div>
       <button onClick={() => openSheet('editHome')} className="mx-auto mt-2 flex h-10 items-center gap-2 rounded-full px-5 text-[13px] font-medium muted">
         <LayoutGrid size={15} /> Editar tela
       </button>

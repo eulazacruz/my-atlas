@@ -248,7 +248,7 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
           <motion.div
             role="dialog"
             aria-label={title}
-            className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[32px] bg-white/85 backdrop-blur-3xl backdrop-saturate-150 shadow-[0_-1px_0_rgba(255,255,255,0.9)_inset] dark:bg-[#111]/85 dark:shadow-[0_1px_0_rgba(255,255,255,0.08)_inset]"
+            className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-h-[92dvh] w-full max-w-lg flex-col wide:max-w-2xl rounded-t-[32px] bg-white/85 backdrop-blur-3xl backdrop-saturate-150 shadow-[0_-1px_0_rgba(255,255,255,0.9)_inset] dark:bg-[#111]/85 dark:shadow-[0_1px_0_rgba(255,255,255,0.08)_inset]"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}

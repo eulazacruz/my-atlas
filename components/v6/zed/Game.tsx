@@ -48,7 +48,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
   useEffect(() => {
     let native = false;
     (async () => { try { const { isNative, AtlasNative } = await import('@/lib/native'); if (isNative()) { native = true; await AtlasNative.setOrientation({ mode: 'landscape', immersive: true }); } } catch { /* sem nativo */ } })();
-    return () => { (async () => { try { const { isNative, AtlasNative } = await import('@/lib/native'); if (isNative()) await AtlasNative.setOrientation({ mode: 'portrait', immersive: false }); else { try { screen.orientation?.unlock?.(); } catch { /* */ } if (document.fullscreenElement) await document.exitFullscreen(); } } catch { /* */ } })(); void native; };
+    return () => { (async () => { try { const { isNative, AtlasNative } = await import('@/lib/native'); if (isNative()) await AtlasNative.setOrientation({ mode: 'auto', immersive: false }); else { try { screen.orientation?.unlock?.(); } catch { /* */ } if (document.fullscreenElement) await document.exitFullscreen(); } } catch { /* */ } })(); void native; };
   }, []);
   const triedLandscape = useRef(false);
   const wantLandscape = () => {

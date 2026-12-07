@@ -330,7 +330,7 @@ function Reader({ pos, setPos, onClose }: { pos: Pos; setPos: (p: Pos) => void; 
         <p className="label mb-1">{book.nt ? 'Novo Testamento' : 'Antigo Testamento'}</p>
         <h2 className="mb-5 font-serif text-[34px] font-semibold leading-none tracking-tight">{book.name} <span className="muted">{pos.chapter}</span></h2>
         {!verses && <div className="space-y-3">{Array.from({ length: 8 }, (_, i) => <div key={i} className="h-4 animate-pulse rounded bg-black/5 dark:bg-white/[0.06]" style={{ width: `${70 + ((i * 37) % 30)}%` }} />)}</div>}
-        <div className="font-serif" style={{ fontSize: size, lineHeight: 1.62 }}>
+        <div className="font-serif wide:columns-2 wide:gap-12 wide:[column-rule:1px_solid_rgba(128,128,128,0.18)]" style={{ fontSize: size, lineHeight: 1.62 }}>
           {verses?.map((t, i) => {
             const v = i + 1;
             const m = mine(v);

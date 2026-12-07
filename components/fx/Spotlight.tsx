@@ -133,7 +133,7 @@ export function QuickAdd() {
   return (
     <>
       {!hideOn.includes(view) && (
-        <motion.button whileTap={{ scale: 0.88 }} onClick={() => { haptic('light'); setOpen(true); }} aria-label="Adicionar" className="fixed bottom-[calc(96px+env(safe-area-inset-bottom))] right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-black text-white shadow-[0_12px_30px_-8px_rgba(0,0,0,.55)] dark:bg-white dark:text-black">
+        <motion.button whileTap={{ scale: 0.88 }} onClick={() => { haptic('light'); setOpen(true); }} aria-label="Adicionar" className="fixed bottom-[calc(96px+env(safe-area-inset-bottom))] right-4 z-30 grid h-14 w-14 wide:bottom-[calc(16px+env(safe-area-inset-bottom))] wide:right-6 place-items-center rounded-full bg-black text-white shadow-[0_12px_30px_-8px_rgba(0,0,0,.55)] dark:bg-white dark:text-black">
           <Plus size={24} strokeWidth={2.4} />
         </motion.button>
       )}

@@ -72,11 +72,18 @@ export function NativeEffects() {
   /* ───── Área segura do topo (furo da câmera) no app nativo ───── */
   useEffect(() => {
     if (!isNative()) return;
-    getCutout().then((c) => {
+    // mede de novo a cada giro: com o aparelho deitado o furo fica na lateral e não deve empurrar o topo
+    const measure = () => getCutout().then((c) => {
       if (!c) return;
-      const px = c.hasCutout ? c.bottom / (c.density || window.devicePixelRatio || 1) : 0;
+      const d = c.density || window.devicePixelRatio || 1;
+      const atTop = c.hasCutout && c.top / d < 24 && (c.bottom - c.top) / d < 80;
+      const px = atTop ? c.bottom / d : 0;
       document.documentElement.style.setProperty('--sat', `${Math.round(px)}px`);
     });
+    void measure();
+    let t = 0; const on = () => { window.clearTimeout(t); t = window.setTimeout(() => void measure(), 350); };
+    window.addEventListener('resize', on); window.addEventListener('orientationchange', on);
+    return () => { window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); window.clearTimeout(t); };
   }, []);
 
   /* ───── Sono inteligente: detecta o desbloqueio da tela ───── */

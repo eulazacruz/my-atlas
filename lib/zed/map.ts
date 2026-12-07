@@ -347,6 +347,47 @@ export function generate(seed: number, ver = 1): GameMap {
   for (let k = 0; k < 160; k++) spawns.push({ x: R.int(X0, X1), y: R.int(Y0, Y1), w: 1 });
   for (let k = 0; k < 40; k++) spawns.push({ x: R.int(46, MW - 2), y: R.int(2, MH - 2), w: 1 });
 
+  /* ── toda porta precisa de passagem livre dos dois lados ── */
+  {
+    const wl = (t: number) => t === T.WALL || t === T.WINDOW || t === T.DOOR;
+    const perim = (i: number, j: number) => { const b = bld[idx(i, j)]; if (b < 0) return false; const B = buildings[b]; return i === B.x || j === B.y || i === B.x + B.w - 1 || j === B.y + B.h - 1; };
+    const FLOORS = new Set<number>([T.WOOD, T.TILE, T.CARPET, T.CONCRETE, T.DIRT]);
+    const passOf = (i: number, j: number): [number, number][] | null => {
+      const ew = wl(get(i - 1, j)) && wl(get(i + 1, j)), ns = wl(get(i, j - 1)) && wl(get(i, j + 1));
+      const cost = (a: [number, number][]) => a.reduce((s, [x, y]) => s + (perim(x, y) && wl(get(x, y)) ? 10 : wl(get(x, y)) ? 1 : 0), 0);
+      const A: [number, number][] = [[i, j - 1], [i, j + 1]], B: [number, number][] = [[i - 1, j], [i + 1, j]];
+      if (ew && !ns) return A; if (ns && !ew) return B; if (ew && ns) return cost(A) <= cost(B) ? A : B; return null;
+    };
+    const doorPass = new Set<number>();
+    const doorList = [...doors.keys()].map((k) => [k % MW, Math.floor(k / MW)] as [number, number]);
+    for (const [i, j] of doorList) {
+      const ps = passOf(i, j); if (!ps) continue;
+      for (const [x, y] of ps) {
+        const t = get(x, y);
+        if ((t === T.WALL || t === T.WINDOW) && !perim(x, y) && bld[idx(x, y)] >= 0) {
+          const bx = x + (x - i), by = y + (y - j); const tb = get(bx, by);
+          set(x, y, FLOORS.has(tb) ? tb : get(i, j) === T.DOOR && FLOORS.has(get(2 * i - x, 2 * j - y)) ? get(2 * i - x, 2 * j - y) : T.WOOD); wins.delete(idx(x, y));
+        } else if (t === T.TREE || t === T.BUSH || t === T.FENCE) set(x, y, T.GRASS);
+        else if (t === T.WATER) set(x, y, T.SAND);
+        doorPass.add(idx(x, y));
+      }
+    }
+    const blocked = (i: number, j: number) => !inb(i, j) || SOLID.has(get(i, j)) || get(i, j) === T.DOOR || objAt[idx(i, j)] >= 0 || doorPass.has(idx(i, j));
+    for (const k of doorPass) {
+      const oid = objAt[k]; if (oid < 0) continue; const o = objs[oid];
+      for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) if (inb(i, j) && objAt[idx(i, j)] === oid) objAt[idx(i, j)] = -1;
+      const b0 = bld[k]; let best: [number, number] | null = null;
+      for (let r = 1; r <= 6 && !best; r++) for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r && !best; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const nx = o.x + dx, ny = o.y + dy; let ok = true;
+        for (let j = ny; j < ny + o.h && ok; j++) for (let i = nx; i < nx + o.w && ok; i++) if (blocked(i, j) || bld[idx(i, j)] !== b0) ok = false;
+        if (ok) best = [nx, ny];
+      }
+      if (best) { o.x = best[0]; o.y = best[1]; for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) objAt[idx(i, j)] = oid; }
+      else { o.x = -50; o.y = -50; o.loot = undefined; o.solid = false; }
+    }
+  }
+
   // ponto de partida: uma casa num bairro afastado do centro
   const houses = buildings.filter((b) => b.kind === 'casa');
   houses.sort((a, b) => Math.hypot(b.x - cx, b.y - cy) - Math.hypot(a.x - cx, a.y - cy));

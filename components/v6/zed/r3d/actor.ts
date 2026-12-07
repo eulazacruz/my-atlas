@@ -94,7 +94,8 @@ const HAIR_OF: Record<string, (b: 'm' | 'f') => string | null> = {
 };
 
 /* ── direções da mira (no espaço do personagem: frente = +Z, esquerda = +X) ── */
-const AIM: Record<'pistol' | 'rifle', [string, string, THREE.Vector3][]> = {
+const AIM: Record<'pistol' | 'rifle' | 'torch', [string, string, THREE.Vector3][]> = {
+  torch: [['upperarm_r', 'lowerarm_r', new THREE.Vector3(0.18, -0.62, 0.76)], ['lowerarm_r', 'hand_r', new THREE.Vector3(0.04, -0.1, 1)]],
   pistol: [['upperarm_r', 'lowerarm_r', new THREE.Vector3(0.12, -0.3, 0.95)], ['lowerarm_r', 'hand_r', new THREE.Vector3(0.12, 0.04, 1)], ['upperarm_l', 'lowerarm_l', new THREE.Vector3(0.3, -0.38, 0.87)], ['lowerarm_l', 'hand_l', new THREE.Vector3(-0.45, 0.06, 0.9)]],
   rifle: [['upperarm_r', 'lowerarm_r', new THREE.Vector3(-0.5, -0.8, 0.15)], ['lowerarm_r', 'hand_r', new THREE.Vector3(0.45, 0.35, 0.82)], ['upperarm_l', 'lowerarm_l', new THREE.Vector3(0.22, -0.4, 0.89)], ['lowerarm_l', 'hand_l', new THREE.Vector3(-0.28, 0.12, 0.95)]],
 };
@@ -121,7 +122,13 @@ function meleeMesh(id: string, A: ZAssets): THREE.Object3D {
     case 'martelo': cyl(0.014, 0.014, 0.32, wood, 0.1); box(0.13, 0.04, 0.04, steel, 0, 0.26); break;
     case 'pa': cyl(0.016, 0.016, 0.9, wood, 0.35); box(0.2, 0.26, 0.012, steel, 0, 0.9); break;
     case 'frigideira': cyl(0.012, 0.012, 0.22, dark, 0.06); { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.04, 14), dark); p.position.set(0, 0.3, 0); p.rotation.x = Math.PI / 2; g.add(p); } break;
-    case 'lanterna': cyl(0.02, 0.026, 0.2, dark, 0.05); break;
+    case 'lanterna': {
+      const alu = new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.35, metalness: 0.85 });
+      const grip = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.9 });
+      cyl(0.016, 0.016, 0.15, grip, 0.0); cyl(0.017, 0.017, 0.02, alu, -0.08); cyl(0.017, 0.026, 0.05, alu, 0.1); cyl(0.027, 0.027, 0.03, alu, 0.14);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.024, 16), new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff1c2, emissiveIntensity: 2.5 })); lens.rotation.x = -Math.PI / 2; lens.position.y = 0.156; g.add(lens);
+      break;
+    }
     default: return g;
   }
   void A; return g;
@@ -139,7 +146,7 @@ export class Actor {
   root = new THREE.Group(); model: THREE.Object3D; mixer: THREE.AnimationMixer; bones: Record<string, THREE.Bone> = {};
   body: THREE.SkinnedMesh; u: Record<string, THREE.IUniform>; acts = new Map<string, THREE.AnimationAction>();
   base = ''; once: THREE.AnimationAction | null = null; deathPlayed = false; aimW = 0; hairObj: THREE.Object3D[] = []; weaponId: string | null = null; weaponObj: THREE.Object3D | null = null;
-  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; zv = 0; lastHit = 0; wasAlert = false; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0;
+  hand: THREE.Group = new THREE.Group(); lastSwing = 0; lastShot = 0; swingT = 0; t = 0; zv = 0; lastHit = 0; wasAlert = false; extra: THREE.Object3D[] = []; key = ''; flash: THREE.Mesh | null = null; flashT = 0; torchW = 0;
   constructor(public A: ZAssets, public sex: 'm' | 'f') {
     const src = sex === 'm' ? A.m : A.f;
     this.model = skClone(src.scene);
@@ -309,6 +316,9 @@ export class Actor {
     const aimTarget = s.gun && !s.sleeping && !s.busy ? 1 : 0;
     this.aimW += (aimTarget - this.aimW) * Math.min(1, dt * 10);
     if (this.aimW > 0.01) this.applyAim(isRifle(this.weaponId) ? 'rifle' : 'pistol', this.aimW, (s.shot ?? 0) > 0 ? 1 : 0);
+    const torchTarget = this.weaponId === 'lanterna' && !s.sleeping && !s.busy && !s.dead && !s.down ? 1 : 0;
+    this.torchW += (torchTarget - this.torchW) * Math.min(1, dt * 8);
+    if (this.torchW > 0.01) this.applyAim('torch', this.torchW, 0);
     // arma de fogo segue a mão, mas aponta para onde o personagem mira
     const wo = this.weaponObj;
     if (wo?.userData.gun) {
@@ -320,7 +330,15 @@ export class Actor {
       wo.quaternion.copy(hang).slerp(_q2.identity(), this.aimW);
     }
     // arma branca: segue a mão; em repouso aponta para baixo e à frente, no golpe faz um arco de cima para baixo
-    if (wo?.userData.melee) {
+    if (wo?.userData.melee && this.weaponId === 'lanterna') {
+      // lanterna empunhada à frente, apontando para onde o personagem olha
+      this.root.updateMatrixWorld(true);
+      const hb = this.bones['hand_r']; hb.updateWorldMatrix(true, false);
+      const kb = this.bones['middle_01_r'] ?? hb; kb.updateWorldMatrix(true, false);
+      const hp = hb.getWorldPosition(_v1); const kp = kb.getWorldPosition(_v2); hp.lerp(kp, 0.85); this.root.worldToLocal(hp);
+      wo.position.copy(hp).add(_v2.set(0, -0.025, 0.01));
+      wo.quaternion.setFromUnitVectors(_v1.set(0, 1, 0), _v2.set(0, -0.28, 1).normalize());
+    } else if (wo?.userData.melee) {
       this.root.updateMatrixWorld(true);
       const hb = this.bones['hand_r']; hb.updateWorldMatrix(true, false);
       const go = [0, 0.08, -0.02]; const hp = hb.localToWorld(_v1.set(go[0], go[1], go[2])); this.root.worldToLocal(hp);
@@ -339,7 +357,7 @@ export class Actor {
     this.lastShot = s.shot ?? 0;
     if (this.flash) { this.flashT -= dt; this.flash.visible = this.flashT > 0; }
   }
-  applyAim(kind: 'pistol' | 'rifle', w: number, recoil: number) {
+  applyAim(kind: 'pistol' | 'rifle' | 'torch', w: number, recoil: number) {
     this.root.updateMatrixWorld(true);
     const rq = this.root.getWorldQuaternion(_q3);
     for (const [bn, cn, dir] of AIM[kind]) {

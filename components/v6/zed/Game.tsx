@@ -13,6 +13,7 @@ import type { ZNet } from './net';
 import { Renderer } from './render';
 import { loadZedAssets } from './r3d/assets';
 import type { View3D } from './r3d/view';
+import { ItemIcon } from './ItemIcon';
 
 type Panel = null | 'inv' | 'craft' | 'health' | 'map' | 'menu' | 'talk' | 'build' | 'group' | 'story';
 type Loot = null | { kind: 'obj'; id: number } | { kind: 'pile'; id: string };
@@ -278,7 +279,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
             <div className="absolute bottom-[max(8px,env(safe-area-inset-bottom))] left-1/2 flex -translate-x-1/2 items-end gap-1.5 portrait:bottom-[112px]">
               {quick.map(([it, k]) => { const d = ITEMS[it.d]; const on = p.hand === k || (d.cat === 'light' && p.flash); return (
                 <button key={k} {...pd(() => { audio.init(); if (d.cat === 'light') toggleFlash(); else world.use(k); refresh(); })} className={cn('relative grid h-12 w-12 place-items-center rounded-2xl text-[22px] ring-1 backdrop-blur-[2px] active:scale-95', on ? 'bg-amber-500/90 ring-amber-200' : 'bg-black/55 ring-white/15')}>
-                  {d.icon}
+                  <ItemIcon id={it.d} size={42} fallback={d.icon} />
                   {d.cat === 'gun' && <span className="absolute -bottom-1 rounded-full bg-black/80 px-1 text-[9.5px] font-bold leading-4 text-white">{it.ammo ?? 0}</span>}
                   {d.dur && it.dur !== undefined && <span className="absolute bottom-1 left-1.5 right-1.5 h-[3px] overflow-hidden rounded-full bg-black/60"><span className="block h-full bg-emerald-400" style={{ width: `${Math.max(0, (it.dur / d.dur) * 100)}%` }} /></span>}
                 </button>); })}
@@ -428,7 +429,7 @@ function Inventory({ world, p, loot, setLoot, refresh, tick }: { world: World; p
     const tag = mine ? (p.hand === k ? 'mão' : p.bag === k ? 'costas' : p.wear.includes(k) ? 'vestido' : null) : null;
     return (
       <button key={k} onClick={on} className={cn('relative flex aspect-square flex-col items-center justify-center rounded-xl p-1 ring-1 active:scale-95', selected ? 'bg-amber-500/25 ring-amber-400' : tag ? 'bg-white/[0.09] ring-white/20' : 'bg-white/[0.05] ring-white/[0.06]')}>
-        <span className="text-[24px] leading-none">{d?.icon ?? '❔'}</span>
+        <ItemIcon id={it.d} size={46} fallback={d?.icon} />
         <span className="mt-1 line-clamp-2 text-center text-[9.5px] leading-[1.1] text-white/75">{d?.name ?? it.d}</span>
         {d?.stack && it.q > 1 && <span className="absolute right-1 top-0.5 text-[10px] font-bold text-amber-200">×{it.q}</span>}
         {d?.cat === 'gun' && <span className="absolute right-1 top-0.5 text-[10px] font-bold text-white/70">{it.ammo ?? 0}/{d.mag}</span>}
@@ -458,7 +459,7 @@ function Inventory({ world, p, loot, setLoot, refresh, tick }: { world: World; p
           : <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5">{p.inv.map((it, k) => tile(it, k, () => setSel(sel === k ? null : k), sel === k, true))}</div>}
         {selIt && sel !== null && (
           <div className="sticky bottom-0 mt-2 rounded-2xl bg-[#1b1c19] p-2.5 ring-1 ring-white/10">
-            <p className="text-[13.5px] font-bold">{ITEMS[selIt.d]?.icon} {itemLabel(selIt, world)}</p>
+            <p className="flex items-center gap-1.5 text-[13.5px] font-bold"><ItemIcon id={selIt.d} size={30} fallback={ITEMS[selIt.d]?.icon} /> {itemLabel(selIt, world)}</p>
             {ITEMS[selIt.d]?.desc && <p className="text-[11.5px] text-white/50">{ITEMS[selIt.d].desc}</p>}
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {act(sel).map(([l, f]) => <button key={l} onClick={() => { f(); setSel(null); refresh(); }} className={cn('rounded-full px-3 py-1.5 text-[12px] font-semibold', l === 'Largar no chão' ? 'bg-red-900/50 text-red-200' : 'bg-white/10')}>{l}</button>)}
@@ -478,7 +479,7 @@ function Craft({ world, p, refresh, close }: { world: World; p: Player; refresh:
         return (
           <div key={r.id} className="rounded-2xl bg-white/[0.05] p-3">
             <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1"><p className="text-[15px] font-bold">{r.out[0] ? ITEMS[r.out[0]]?.icon : '🔥'} {r.name}</p><p className="text-[12px] text-white/55">{r.desc}</p>
+              <div className="min-w-0 flex-1"><p className="flex items-center gap-1.5 text-[15px] font-bold">{r.out[0] ? <ItemIcon id={r.out[0]} size={28} fallback={ITEMS[r.out[0]]?.icon} /> : '🔥'} {r.name}</p><p className="text-[12px] text-white/55">{r.desc}</p>
                 <p className="mt-1 text-[11.5px] text-white/45">{[...r.needs.map(([d, n]) => `${n}× ${ITEMS[d].name}`), ...(r.tools ?? []).map((t) => t.split('|').map((x) => ITEMS[x].name).join('/')), r.fire ? 'fogo' : ''].filter(Boolean).join(' · ')}</p>
                 {why && <p className="mt-1 text-[11.5px] text-red-300">{why}</p>}
               </div>
@@ -505,7 +506,7 @@ function Health({ world, p, refresh, close }: { world: World; p: Player; refresh
           <p key={i} className="mt-1 text-[13.5px]">{w.kind === 'bite' ? '🦷 Mordida' : w.kind === 'cut' ? '🔪 Corte profundo' : '〰️ Arranhão'} · {w.band ? (w.dirty > 14 ? 'bandagem suja' : 'enfaixado') : <span className="text-red-400">sangrando</span>}{w.clean ? ' · desinfetado' : ''}{w.inf ? <span className="text-orange-400"> · infeccionado</span> : ''}</p>
         ))}
         {p.zinf > 12 && <p className="mt-2 text-[13px] text-red-400">Você está com febre forte. Algo está muito errado…</p>}
-        {meds.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{meds.map(([it, k]) => <button key={k} onClick={() => { world.use(k); refresh(); close(); }} className="rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold">{ITEMS[it.d].icon} {ITEMS[it.d].name}</button>)}</div>}
+        {meds.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{meds.map(([it, k]) => <button key={k} onClick={() => { world.use(k); refresh(); close(); }} className="rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-semibold"><ItemIcon id={it.d} size={20} fallback={ITEMS[it.d].icon} className="-my-1 mr-1" />{ITEMS[it.d].name}</button>)}</div>}
       </div>
       <div className="rounded-2xl bg-white/[0.05] p-3">
         <p className="text-[15px] font-bold">{p.name} · {prof?.emoji} {prof?.name}</p>

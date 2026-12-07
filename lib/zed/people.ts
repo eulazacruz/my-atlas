@@ -3,6 +3,7 @@
 import { CLOTHES, ITEMS, type Look } from './data';
 import { blocked, hash, idx, inb, T, type Building } from './map';
 import type { Player, World } from './sim';
+import { acceptQuest, finishQuest, questFor, questGoal, questText } from './quests';
 
 /* ═════════ pessoas ═════════ */
 export type Fac = 'neutro' | 'grupo' | 'hostil';
@@ -259,6 +260,15 @@ export function talk(w: World, n: Npc): Talk {
     if (!s.flags.marina) { text = '— Vocês… vieram mesmo? Eu achei que ninguém… Me tira daqui, por favor. Eu sei costurar ferida, sei cuidar de febre. Eu ajudo vocês.'; opts.push({ label: 'Venha comigo', act: 'marina' }); }
     else text = '— Se alguém se ferir, me chame. Tenho mãos firmes, mesmo quando o resto treme.';
   } else text = n.fac === 'grupo' ? `— ${['Tô contigo.', 'Fala, chefe.', 'O que a gente faz agora?', 'Tô de olho na rua.'][Math.floor(hash(n.seed, Math.floor(w.time / 30), 2) * 4)]}` : n.trust < 20 ? '— Fica longe. Eu não confio em ninguém.' : n.trust < 50 ? '— Você não parece um deles… ainda.' : '— Talvez juntos a gente tenha mais chance.';
+  if (n.role === 'refem' && n.fac === 'neutro') { text = '— Graças a Deus! Foi meu irmão que te mandou? Me tira daqui, eu vou atrás de você.'; opts.push({ label: '👣 Venha comigo', act: 'qFree' }); }
+  { const q = questFor(w, n);
+    if (q && !q.done) {
+      if (!q.accepted) { text = `— ${questText(w, q)}`; opts.unshift({ label: '✅ Aceitar o pedido', act: 'qAccept' }); }
+      else if (q.kind === 'buscar' && w.P && w.count(w.P, q.item!) >= (q.n ?? 1)) opts.unshift({ label: `🎁 Entregar ${q.n}× ${ITEMS[q.item!]?.name}`, act: 'qGive' });
+      else if (q.kind === 'limpar' && !questGoal(w, q).text.startsWith('Limpar')) opts.unshift({ label: '✅ O prédio está limpo', act: 'qDone' });
+      else if (q.accepted) text = `— ${questGoal(w, q).text}. Estou contando com você.`;
+    }
+  }
   if (n.fac === 'grupo') {
     opts.push(n.order === 'seguir' ? { label: '✋ Espere aqui', act: 'esperar' } : { label: '👣 Me siga', act: 'seguir' });
     const p = w.P; const it = p && p.hand >= 0 ? p.inv[p.hand] : null;
@@ -296,6 +306,10 @@ export function talkAct(w: World, n: Npc, act: string): string {
       else r = `— Eu nem te conheço. (confiança ${n.trust}/50)`;
       break;
     }
+    case 'qAccept': { const q = questFor(w, n); if (q) { acceptQuest(w, q); r = '— Obrigado. De verdade. Volta inteiro.'; } break; }
+    case 'qGive': { const q = questFor(w, n); if (q?.item && w.count(p, q.item) >= (q.n ?? 1)) { w.consume(p, q.item, q.n ?? 1); r = finishQuest(w, q); n.trust = Math.max(n.trust, 70); } break; }
+    case 'qDone': { const q = questFor(w, n); if (q) { r = finishQuest(w, q); n.trust = Math.max(n.trust, 70); } break; }
+    case 'qFree': n.fac = 'grupo'; n.order = 'seguir'; n.stay = false; r = '— Vamos. Eu fico perto de você.'; break;
     case 'sair': n.fac = 'neutro'; n.order = 'esperar'; n.home = { x: n.x, y: n.y }; r = '— Boa sorte. De verdade.'; break;
   }
   w.emit({ t: 'npc', n }); w.emit({ t: 'story', s });

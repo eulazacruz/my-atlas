@@ -6,7 +6,7 @@ import { newPlayer, zSeed, type Ev, type Player, type World } from '@/lib/zed/si
 import type { Npc } from '@/lib/zed/people';
 
 const ZT = Object.keys(ZTYPES) as ZType[];
-interface PMsg { id: string; name: string; look: Look; x: number; y: number; dir: number; mv: boolean; run: boolean; sn: boolean; fl: boolean; hp: number; dead: boolean; sw: number; sh: number; hand?: string; sl: boolean; st: number }
+interface PMsg { id: string; name: string; look: Look; x: number; y: number; dir: number; mv: boolean; run: boolean; sn: boolean; fl: boolean; hp: number; dead: boolean; sw: number; sh: number; hand?: string; sl: boolean; st: number; veh?: number[] }
 
 export class ZNet {
   ch: RealtimeChannel | null = null; role: 'host' | 'guest' = 'host'; peer: { id: string; name: string } | null = null;
@@ -61,7 +61,7 @@ export class ZNet {
     this.acc.p += dt; this.acc.z += dt; this.acc.e += dt;
     if (this.acc.p > 0.11 && p) {
       this.acc.p = 0;
-      const msg: PMsg = { id: p.id, name: p.name, look: p.look, x: +p.x.toFixed(2), y: +p.y.toFixed(2), dir: +p.dir.toFixed(2), mv: p.moving, run: p.run, sn: p.sneak, fl: p.flash, hp: Math.round(p.hp), dead: p.dead, sw: +p.swing.toFixed(2), sh: +p.shot.toFixed(2), hand: p.hand >= 0 ? p.inv[p.hand]?.d : undefined, sl: p.sleeping, st: p.skills.stealth };
+      const msg: PMsg = { id: p.id, name: p.name, look: p.look, x: +p.x.toFixed(2), y: +p.y.toFixed(2), dir: +p.dir.toFixed(2), mv: p.moving, run: p.run, sn: p.sneak, fl: p.flash, hp: Math.round(p.hp), dead: p.dead, sw: +p.swing.toFixed(2), sh: +p.shot.toFixed(2), hand: p.hand >= 0 ? p.inv[p.hand]?.d : undefined, sl: p.sleeping, st: p.skills.stealth, veh: (() => { const v = p.drive != null ? w.vehicles.get(p.drive) : null; return v ? [v.id, +v.x.toFixed(2), +v.y.toFixed(2), +v.dir.toFixed(2), +v.sp.toFixed(1), Math.round(v.fuel), Math.round(v.hp)] : undefined; })() };
       this.send('p', msg);
     }
     if (this.role === 'host' && this.peer && this.acc.z > 0.14) {
@@ -91,6 +91,7 @@ export class ZNet {
     if (Math.hypot(q.x - m.x, q.y - m.y) > 4) { q.x = m.x; q.y = m.y; }
     Object.assign(q, { name: m.name, look: m.look, dir: m.dir, moving: m.mv, run: m.run, sneak: m.sn, flash: m.fl, hp: m.hp, dead: m.dead, swing: m.sw, shot: m.sh, sleeping: m.sl, handDef: m.hand });
     q.skills.stealth = m.st;
+    q.drive = m.veh ? m.veh[0] : null; if (m.veh) { const [id, x, y, dir, sp, fuel, hp] = m.veh; const v = w.vehicles.get(id); if (v) Object.assign(v, { x, y, dir, sp, fuel, hp, driver: m.id }); }
   }
   onN(m: { n: (string | number)[] }) {
     if (this.role !== 'guest') return;

@@ -16,6 +16,8 @@ import type { View3D } from './r3d/view';
 import { ItemIcon } from './ItemIcon';
 import { WEATHER_ICON, WEATHER_LABEL, type WeatherKind } from '@/lib/zed/weather';
 import { TUT_STEPS } from '@/lib/zed/tutorial';
+import { exitCar, MAX_FUEL, nearVeh, refuel, tryDrive } from '@/lib/zed/vehicles';
+import { questGoal } from '@/lib/zed/quests';
 
 type Panel = null | 'inv' | 'craft' | 'health' | 'map' | 'menu' | 'talk' | 'build' | 'group' | 'story';
 type Loot = null | { kind: 'obj'; id: number } | { kind: 'pile'; id: string };
@@ -78,6 +80,8 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
   const actionsFor = useCallback((p: Player) => {
     const out: { label: string; key: string }[] = [];
     const seen = new Set<string>();
+    if (p.drive != null) { const v = world.vehicles.get(p.drive); out.push({ label: `🚪 Sair do carro${v ? ` · ⛽ ${Math.round((v.fuel / MAX_FUEL) * 100)}%` : ''}`, key: 'exit' }); if (v && world.count(p, 'gasolina')) out.push({ label: '⛽ Abastecer', key: `refuel:${v.id}` }); return out; }
+    { const v = nearVeh(world, p); if (v) { out.push({ label: v.hp <= 0 ? '🚗 Carro destruído' : `🚗 Dirigir · ⛽ ${Math.round((v.fuel / MAX_FUEL) * 100)}%`, key: `drive:veh:${v.id}` }, { label: 'Abrir porta-malas', key: `obj:${v.id}` }); if (world.count(p, 'gasolina')) out.push({ label: '⛽ Abastecer', key: `refuel:${v.id}` }); } }
     for (const n of world.nearby(p).slice(0, 4)) {
       const add = (label: string, key: string) => { if (!seen.has(key) && out.length < 5) { seen.add(key); out.push({ label, key }); } };
       if (n.kind === 'door') { const d = world.m.doors.get(n.i); if (!d) continue; if (!d.broken && !d.bar) add(d.open ? 'Fechar porta' : d.locked ? 'Porta trancada…' : 'Abrir porta', `door:${n.i}`); if (!d.open && !d.broken && d.bar < 4) add(`Barricar porta (${d.bar}/4)`, `bar:door:${n.i}`); if (d.bar) add('Tirar tábua', `unbar:door:${n.i}`); }
@@ -94,6 +98,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
         if (o.built) add('🔨 Desmontar', `unbuild:${o.y * 224 + o.x}`);
         if (o.bed) add('Dormir', 'sleep');
         if (o.gas) add('Encher galão de gasolina', 'gas');
+        if (o.type === 'carro' || o.type === 'trator') add(world.count(p, 'chaves') ? '🔑 Ligar o carro' : '🔧 Ligação direta', `drive:obj:${n.i}`);
       }
     }
     for (const a of storyActions(world, p)) out.unshift(a);
@@ -115,6 +120,9 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
     if (k === 'story') { storyAct(world, a); refresh(); }
     if (k === 'sleep') world.sleep();
     if (k === 'gas') world.fillGas();
+    if (k === 'drive') { tryDrive(world, p, a === 'obj' ? Number(b) : null, a === 'veh' ? Number(b) : null); refresh(); }
+    if (k === 'exit') { exitCar(world, p); refresh(); }
+    if (k === 'refuel') { const v = world.vehicles.get(Number(a)); if (v) refuel(world, p, v); refresh(); }
     if (k === 'obj') { world.openObj(Number(a)); setLoot({ kind: 'obj', id: Number(a) }); setPanel('inv'); }
     if (k === 'pile') { setLoot({ kind: 'pile', id: a }); setPanel('inv'); }
   };
@@ -141,7 +149,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
       if ((load3 === 'ok' || load3 === 'fail') && !(storyOpen && world.role === 'solo')) { let sdt = dt; if (world.hitStop > 0) { world.hitStop -= dt; sdt = dt * 0.12; } world.update(sdt); }
       net?.tick(dt);
       // sons
-      if (p) { moodAcc.current += dt; if (moodAcc.current > 0.5) { moodAcc.current = 0; let ch = 0; for (const z of world.zeds.values()) if (z.st === 'chase' && z.target === p.id && Math.hypot(z.x - p.x, z.y - p.y) < 22) ch++; const now = performance.now(); if (ch > 0) lastChase.current = now; const night = lightLevel(world.time) < 0.3; audio.music.set(p.dead ? 'none' : ch >= 5 || (ch >= 2 && p.hp < 35) ? 'terror' : ch > 0 || now - lastChase.current < 12000 ? 'tensao' : 'calma'); void night; } audio.music.tick(dt); if (moodAcc.current === 0) { const t0 = world.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))]; audio.setRain(world.weather().rain * (world.m.bld[idx(Math.floor(p.x), Math.floor(p.y))] >= 0 && t0 !== T.WALL ? 0.45 : 1)); } }
+      if (p) { moodAcc.current += dt; if (moodAcc.current > 0.5) { moodAcc.current = 0; let ch = 0; for (const z of world.zeds.values()) if (z.st === 'chase' && z.target === p.id && Math.hypot(z.x - p.x, z.y - p.y) < 22) ch++; const now = performance.now(); if (ch > 0) lastChase.current = now; const night = lightLevel(world.time) < 0.3; audio.music.set(p.dead ? 'none' : ch >= 5 || (ch >= 2 && p.hp < 35) ? 'terror' : ch > 0 || now - lastChase.current < 12000 ? 'tensao' : 'calma'); void night; } audio.music.tick(dt); { const v = p.drive != null ? world.vehicles.get(p.drive) : null; audio.setEngine(v ? Math.abs(v.sp) : -1); } if (moodAcc.current === 0) { const t0 = world.m.tiles[idx(Math.floor(p.x), Math.floor(p.y))]; audio.setRain(world.weather().rain * (world.m.bld[idx(Math.floor(p.x), Math.floor(p.y))] >= 0 && t0 !== T.WALL ? 0.45 : 1)); } }
       if (p) for (const s of world.sounds) { const d = Math.hypot(s.x - p.x, s.y - p.y); audio.play(s.k, s.v * Math.max(0, 1 - d / (s.k === 'gun' || s.k === 'shotgun' || s.k === 'rifle' ? 70 : s.k === 'alarm' ? 60 : s.k === 'thunder' ? 200 : 26))); }
       world.sounds = [];
       // passos do jogador conforme o chão
@@ -173,7 +181,7 @@ export function GameView({ world, net, onSave, onExit, onDead }: { world: World;
           msgs: world.msgs.map((m) => ({ text: m.text, color: m.color })), hand: hd ? `${hd.icon} ${hd.name}` : null, ammo: hd?.cat === 'gun' ? `${hand?.ammo ?? 0}/${hd.mag} · ${world.count(p, hd.ammo!)}` : hd?.dur ? `${Math.max(0, Math.round(((hand?.dur ?? 0) / hd.dur) * 100))}%` : null,
           bleeding: p.wounds.some((w) => !w.band), wounds: p.wounds.length, zinf: p.zinf, sick: p.sick, load: invWeight(p) / capacity(p), sneak: p.sneak, flash: p.flash, hasLight: p.inv.some((i) => i.d === 'lanterna'), sleeping: p.sleeping, dead: p.dead, kills: p.kills, days: Math.floor((world.time - p.born) / 1440) + 1, wet: p.wet ?? 0, cold: p.cold ?? 0, wx: world.weather().kind, dist: p.dist ?? 0, cause: p.cause ?? '', tut: world.tut && !world.tut.done ? world.tut.s : -1,
           peer: q ? { name: q.name, hp: q.hp, dist: Math.hypot(q.x - p.x, q.y - p.y), ang: v3.current ? v3.current.screenAngle(q.x - p.x, q.y - p.y) : Math.atan2(q.y - p.y, q.x - p.x), dead: q.dead } : null,
-          goal: (() => { const ch = CHAPTERS[world.story.ch]; if (!ch || world.story.ended) return null; const g = ch.goals.find((q) => !world.story.goals[q.id]); if (!g) return null; const wpt = g.where?.(world); return { text: g.text, dist: wpt ? Math.hypot(wpt.x - p.x, wpt.y - p.y) : null, ang: wpt ? (v3.current ? v3.current.screenAngle(wpt.x - p.x, wpt.y - p.y) : Math.atan2(wpt.y - p.y, wpt.x - p.x)) : 0 }; })(),
+          goal: (() => { const ch = CHAPTERS[world.story.ch]; const g = ch && !world.story.ended ? ch.goals.find((q) => !world.story.goals[q.id]) : undefined; if (!g) { const q = world.quests.find((x) => x.accepted && !x.done); if (!q) return null; const qg = questGoal(world, q); return { text: `🎯 ${qg.text}`, dist: qg.x !== undefined ? Math.hypot(qg.x - p.x, qg.y! - p.y) : null, ang: qg.x !== undefined ? (v3.current ? v3.current.screenAngle(qg.x - p.x, qg.y! - p.y) : Math.atan2(qg.y! - p.y, qg.x - p.x)) : 0 }; } const wpt = g.where?.(world); return { text: g.text, dist: wpt ? Math.hypot(wpt.x - p.x, wpt.y - p.y) : null, ang: wpt ? (v3.current ? v3.current.screenAngle(wpt.x - p.x, wpt.y - p.y) : Math.atan2(wpt.y - p.y, wpt.x - p.x)) : 0 }; })(),
           acts: actionsFor(p), near: [...world.zeds.values()].filter((z) => Math.hypot(z.x - p.x, z.y - p.y) < 8).length,
         });
         if (p.dead && !deadShown.current) { deadShown.current = true; onSave(); setTimeout(() => onDead(p), 2500); }

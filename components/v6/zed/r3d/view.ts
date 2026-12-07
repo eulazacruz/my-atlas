@@ -7,6 +7,7 @@ import { lightLevel, type Player, type World } from '@/lib/zed/sim';
 import { Actor, isRifle, zombieLook, type Look3 } from './actor';
 import type { ZAssets } from './assets';
 import { Builder, carve, CH, WALL_H } from './build';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const ELEV = 0.8; // ~46°
 const YAW = Math.PI / 4;
@@ -74,7 +75,7 @@ class Rain {
 }
 
 export class View3D {
-  parts!: Particles; rain!: Rain; bolt = 0; boltCd = 3;
+  parts!: Particles; rain!: Rain; bolt = 0; boltCd = 3; vehs = new Map<number, THREE.Object3D>(); driveZoom = 0;
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; spot: THREE.SpotLight; fill: THREE.PointLight; fireLights: THREE.PointLight[] = [];
   B: Builder; chunks = new Map<number, ChunkRec>(); roofs = new Map<number, THREE.Group>(); pending: number[] = [];
@@ -219,6 +220,30 @@ export class View3D {
     };
   }
 
+  makeVeh(v: { model: string; color: string }) {
+    const g = new THREE.Group(); const md = this.B.models[v.model]; const tint = new THREE.Color(v.color);
+    if (md) {
+      const inner = new THREE.Group(); for (const pt of md.parts) { const mat = (pt.mat as THREE.MeshStandardMaterial).clone(); if ('color' in mat) mat.color.multiply(tint); const me = new THREE.Mesh(pt.geo, mat); me.castShadow = true; me.receiveShadow = true; inner.add(me); }
+      const k = (v.model === 'bus' ? 10.5 : 3.4) / Math.max(md.size.x, md.size.z); inner.scale.setScalar(k); if (md.size.z > md.size.x) inner.rotation.y = Math.PI / 2; g.add(inner);
+    } else {
+      const body = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.55, metalness: 0.3 }), dark = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.2, metalness: 0.4 }), tire = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9 });
+      const tr = v.model === 'proc_trator';
+      const b = new THREE.Mesh(new RoundedBoxGeometry(tr ? 2.4 : 4.2, tr ? 1.0 : 1.5, tr ? 1.4 : 1.8, 2, 0.12), body); b.position.y = tr ? 0.9 : 1.05; g.add(b);
+      const w2 = new THREE.Mesh(new RoundedBoxGeometry(tr ? 1.0 : 2.6, tr ? 1.0 : 0.6, tr ? 1.2 : 1.82, 2, 0.08), dark); w2.position.set(tr ? -0.5 : -0.3, tr ? 1.9 : 1.55, 0); g.add(w2);
+      for (const [x, z, r] of (tr ? [[0.8, 0.75, 0.45], [0.8, -0.75, 0.45], [-0.8, 0.75, 0.75], [-0.8, -0.75, 0.75]] : [[1.35, 0.9, 0.38], [1.35, -0.9, 0.38], [-1.35, 0.9, 0.38], [-1.35, -0.9, 0.38]]) as [number, number, number][]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.3, 14), tire); t.rotation.x = Math.PI / 2; t.position.set(x, r, z); g.add(t); }
+      g.traverse((n) => { if ((n as THREE.Mesh).isMesh) (n as THREE.Mesh).castShadow = true; });
+    }
+    this.scene.add(g); return g;
+  }
+  updateVehicles(me: Player) {
+    const seen = new Set<number>();
+    for (const v of this.w.vehicles.values()) {
+      if (Math.hypot(v.x - me.x, v.y - me.y) > 70) continue; seen.add(v.id);
+      let o = this.vehs.get(v.id); if (!o) { o = this.makeVeh(v); this.vehs.set(v.id, o); }
+      o.position.set(v.x, 0.02, v.y); o.rotation.y = -v.dir;
+    }
+    for (const [id, o] of this.vehs) if (!seen.has(id)) { o.removeFromParent(); this.vehs.delete(id); }
+  }
   frame(dt: number) {
     this.t += dt;
     const w = this.w; const me = w.P; if (!me) return;
@@ -226,7 +251,8 @@ export class View3D {
     // câmera
     const tgt = new THREE.Vector3(me.x, 0.9, me.y);
     this.camTarget.lerp(tgt, Math.min(1, dt * 6)); if (this.camTarget.distanceTo(tgt) > 8) this.camTarget.copy(tgt);
-    const ch = Math.cos(ELEV) * this.dist, cv = Math.sin(ELEV) * this.dist;
+    this.driveZoom += ((me.drive != null ? 7 : 0) - this.driveZoom) * Math.min(1, dt * 2); const dist = this.dist + this.driveZoom;
+    const ch = Math.cos(ELEV) * dist, cv = Math.sin(ELEV) * dist;
     const off = new THREE.Vector3(Math.sin(YAW) * ch, cv, Math.cos(YAW) * ch);
     this.camera.position.copy(this.camTarget).add(off);
     if (w.shakeReq > 0) { this.shake = Math.max(this.shake, w.shakeReq); w.shakeReq = 0; }
@@ -260,7 +286,13 @@ export class View3D {
     this.rain.update(dt, this.camTarget, inside ? 0 : W.rain);
     this.renderer.setClearColor(fogc);
     // lanterna
-    if (me.flash) {
+    this.updateVehicles(me);
+    const myVeh = me.drive != null ? w.vehicles.get(me.drive) : null;
+    if (myVeh && light < 0.6) {
+      const fx = Math.cos(myVeh.dir), fz = Math.sin(myVeh.dir);
+      this.spot.position.set(myVeh.x + fx * 1.9, 0.9, myVeh.y + fz * 1.9); this.spot.target.position.set(myVeh.x + fx * 12, 0, myVeh.y + fz * 12); this.spot.intensity = 90; this.spot.distance = 26;
+      this.fill.position.set(myVeh.x + fx * 3.5, 1.2, myVeh.y + fz * 3.5); this.fill.intensity = 2.5;
+    } else if (me.flash) { this.spot.distance = 17;
       const fx = Math.cos(me.dir), fz = Math.sin(me.dir);
       this.spot.position.set(me.x + fx * 0.35, 1.25, me.y + fz * 0.35); this.spot.target.position.set(me.x + fx * 6, 0.2, me.y + fz * 6); this.spot.intensity = 55 + Math.random() * 2;
       // luz rebatida: clareia o cômodo em volta, principalmente dentro de casa
@@ -287,7 +319,7 @@ export class View3D {
     for (const p of w.players.values()) {
       if (!near(p.x, p.y, 60)) continue; const key = 'p' + p.id; seen.add(key);
       const r = this.getActor(key, p.look.body);
-      r.a.setLook(p.look as Look3);
+      r.a.setLook(p.look as Look3); r.a.root.visible = p.drive == null;
       { const has = (d: string) => p.inv.some((i, k) => i.d === d && (k === p.bag || p.wear.includes(k))); const handD = p.hand >= 0 ? p.inv[p.hand]?.d : null;
         const long = p.inv.find((i, k) => k !== p.hand && isRifle(i.d))?.d ?? null; const pistol = p.inv.some((i, k) => k !== p.hand && (i.d === 'pistola' || i.d === 'revolver'));
         r.a.setGear({ bag: p.bag >= 0 ? p.inv[p.bag]?.d ?? null : null, vest: has('colete'), helmet: has('capacete'), holster: pistol || handD === 'pistola' || handD === 'revolver', back: long }); }

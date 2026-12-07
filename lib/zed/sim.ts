@@ -1,5 +1,7 @@
 /* Terra Morta — simulação: jogadores, zumbis, combate, ferimentos, fome/sede/sono, tempo e eventos de rede. */
 import { applyBuild, BUILDS, buildWhy, canPlace, killNpc, newStory, populatePeople, raiders, removeBuild, storyTick, updateNpcs, type Built, type Npc, type StoryState } from './people';
+import { questTick, type Quest } from './quests';
+import { driveTick, finishHotwire, type Veh } from './vehicles';
 import { weatherAt, type Weather } from './weather';
 import { tutTick, type Tut } from './tutorial';
 import { DEFAULT_LOOK, ITEMS, LOOT, PROFS, RECIPES, TRAITS, ZTYPES, type Look, type Recipe, type Skills, type ZType } from './data';
@@ -15,7 +17,7 @@ export interface Player {
   wounds: Wound[]; inv: Item[]; hand: number; bag: number; wear: number[];
   kills: number; born: number; dead: boolean; sleeping: boolean; swing: number; cd: number; grab: number; shot: number;
   action: null | { name: string; t: number; total: number; key: string };
-  wet?: number; cold?: number; dist?: number; cause?: string; lastHurt?: { by: 'zumbi' | 'humano'; t: number };
+  drive?: number | null; wet?: number; cold?: number; dist?: number; cause?: string; lastHurt?: { by: 'zumbi' | 'humano'; t: number };
 }
 export interface Zed { id: number; x: number; y: number; dir: number; type: ZType; hp: number; st: 'idle' | 'wander' | 'chase' | 'invest' | 'bang' | 'climb'; tx: number; ty: number; target: string | null; atk: number; stun: number; down: number; seed: number; think: number; burn: number; last: number; cx?: number; cy?: number; ct?: number }
 export interface Pile { id: string; x: number; y: number; items: Item[]; corpse?: { look: number; type: ZType | 'p'; dir: number; name?: string; lk?: Look } }
@@ -24,7 +26,7 @@ export interface Decal { x: number; y: number; r: number; k: number }
 export interface Msg { text: string; t: number; color?: string }
 
 export type Ev =
-  | { t: 'door'; i: number; s: DoorState } | { t: 'win'; i: number; s: WinState }
+  | { t: 'veh'; v: Veh; lift?: number } | { t: 'quests'; q: Quest[] } | { t: 'door'; i: number; s: DoorState } | { t: 'win'; i: number; s: WinState }
   | { t: 'cont'; id: number; items: Item[] } | { t: 'pile'; p: Pile } | { t: 'pileDel'; id: string }
   | { t: 'fire'; f: Fire } | { t: 'noise'; x: number; y: number; r: number } | { t: 'blood'; x: number; y: number; r: number }
   | { t: 'hit'; z: number; dmg: number; kx: number; ky: number; stun: number; down: number; fire?: boolean } | { t: 'zatk'; pid: string; dmg: number; wound: WoundKind | null; zx: number; zy: number }
@@ -88,6 +90,7 @@ export function rollLoot(table: string, seed: number): Item[] {
 export class World {
   m: GameMap; time = START_TIME; players = new Map<string, Player>(); me: string; role: 'host' | 'guest' | 'solo';
   zeds = new Map<number, Zed>(); nextZ = 1; cont = new Map<number, Item[]>(); piles = new Map<string, Pile>(); fires = new Map<string, Fire>();
+  quests: Quest[] = []; vehicles = new Map<number, Veh>(); engineAcc = 0; siegeDay = -1; recentKills: number[] = [];
   tut: Tut | null = null; tutFlags = { opened: 0, bar: 0 };
   fx: { k: 'blood' | 'spark'; x: number; y: number; h: number; dx: number; dy: number; n: number }[] = []; hitStop = 0; shakeReq = 0;
   decals: Decal[] = []; msgs: Msg[] = []; noises: { x: number; y: number; r: number }[] = []; out: Ev[] = []; sounds: { k: string; x: number; y: number; v: number }[] = [];
@@ -199,6 +202,8 @@ export class World {
       case 'patk': { const p = this.players.get(e.pid); if (p && e.pid === this.me) this.hurt(p, e.dmg, Math.random() < 0.4 ? 'cut' : null, p.x, p.y, true); break; }
       case 'npc': { const o = this.npcs.get(e.n.id); if (o && this.role === 'guest') { const { x, y } = o; Object.assign(o, e.n, { x, y }); } else if (o) { const { x, y, dir } = o; Object.assign(o, e.n, this.role === 'host' ? { x, y, dir } : {}); } else this.npcs.set(e.n.id, { ...e.n }); break; }
       case 'story': this.story = { ...e.s }; break;
+      case 'quests': this.quests = e.q.map((q) => ({ ...q })); break;
+      case 'veh': { if (e.lift !== undefined) { const o = this.m.objs[e.lift]; if (o && o.x >= 0) { for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) if (inb(i, j) && this.m.objAt[idx(i, j)] === o.id) this.m.objAt[idx(i, j)] = -1; this.dirty.add(Math.floor(o.y / 16) * 100 + Math.floor(o.x / 16)); this.mapRev++; o.x = -50; o.y = -50; } } const cur = this.vehicles.get(e.v.id); if (cur && cur.driver === this.me && e.v.driver !== this.me) break; this.vehicles.set(e.v.id, { ...e.v }); break; }
       case 'build': if (!this.built.some((b) => b.x === e.b.x && b.y === e.b.y)) { this.built.push(e.b); applyBuild(this, e.b); } break;
       case 'unbuild': removeBuild(this, e.i); break;
       case 'nhit': { const n = this.npcs.get(e.id); if (n && this.role !== 'guest') this.hurtNpc(n, e.dmg, true); break; }
@@ -216,7 +221,7 @@ export class World {
     if (p && !p.dead) { const ox = p.x, oy = p.y; this.updatePlayer(p, dt, speed); const dd = Math.hypot(p.x - ox, p.y - oy); if (dd < 2) p.dist = (p.dist ?? 0) + dd; if (this.tut) tutTick(this, p); }
     if (this.role !== 'guest') {
       this.updateZeds(dt * (sleeping ? 1 : 1)); this.director(dt * speed); updateNpcs(this, dt);
-      this.storyAcc += dt; if (this.storyAcc > 1) { this.storyAcc = 0; storyTick(this); }
+      this.storyAcc += dt; if (this.storyAcc > 1) { this.storyAcc = 0; storyTick(this); questTick(this); }
     }
     this.updateFires(dt);
     this.noises = [];
@@ -278,6 +283,7 @@ export class World {
     // ação em andamento (barricar, cuidar de ferida…)
     if (p.action) { p.action.t += dt; if (p.action.t >= p.action.total) { const a = p.action; p.action = null; this.finishAction(p, a.key); } }
     if (p.sleeping) { p.moving = false; return; }
+    if (p.drive !== undefined && p.drive !== null) { driveTick(this, p, dt); return; }
     // movimento
     const { mx, my } = this.input;
     const mag = Math.hypot(mx, my);
@@ -589,6 +595,7 @@ export class World {
           z.dir = Math.atan2(p.y - z.y, p.x - z.x);
           if (z.atk <= 0) {
             z.atk = 1.25 + Math.random() * 0.5;
+            if (p.drive !== undefined && p.drive !== null) { const v = this.vehicles.get(p.drive); if (v) { v.hp = Math.max(0, v.hp - 1.5); this.sound('bang', v.x, v.y, 0.7); } continue; }
             const hitChance = p.sleeping ? 1 : 0.62 - (p.stam > 50 ? 0.05 : 0);
             if (Math.random() < hitChance) {
               const r = Math.random(); const wound: WoundKind | null = r < 0.42 ? 'scratch' : r < 0.62 ? 'cut' : r < 0.74 ? 'bite' : null;
@@ -693,8 +700,20 @@ export class World {
       this.lastHour = hour;
       const day = dayOf(this.time);
       const target = 520 + day * 25;
-      if (this.zeds.size < target) {
-        const alive = [...this.players.values()].filter((p) => !p.dead);
+      const alive = [...this.players.values()].filter((p) => !p.dead);
+      // diretor invisível: dá trégua a quem está mal e aperta quem está indo bem demais
+      const weak = alive.length > 0 && alive.every((p) => p.hp < 35 || p.zinf > 20);
+      const kills = alive.reduce((a, p) => a + p.kills, 0); this.recentKills.push(kills); if (this.recentKills.length > 24) this.recentKills.shift();
+      const strong = alive.some((p) => p.hp > 80 && p.food > 50 && p.water > 50) && kills - (this.recentKills[0] ?? kills) > 25;
+      if (strong && Math.random() < 0.12 && this.role !== 'guest') { const p0 = alive[Math.floor(Math.random() * alive.length)]; const n = this.hordeAt(p0.x, p0.y, 7 + day, 26, 34); if (n) this.say('Gemidos em coro ao longe… um grupo grande vem na sua direção.', '#f97316'); }
+      // cerco noturno à base (a partir do 3º dia, de madrugada)
+      const hh = hour % 24;
+      if (day >= 3 && hh >= 1 && hh <= 3 && this.siegeDay !== day && !weak && this.role !== 'guest') {
+        const base = this.baseCenter();
+        if (base && Math.random() < 0.55) { this.siegeDay = day; const n = this.hordeAt(base.x, base.y, Math.min(42, 10 + day * 2), 30, 40); if (n) { this.sound('zscream', base.x, base.y, 1); this.say('🧟 Uma horda está cercando a sua base! Segure as barricadas até o amanhecer.', '#ef4444'); } }
+      }
+      if (hh === 7 && this.siegeDay === day) { this.siegeDay = -2; this.say('O sol nasceu e a horda se dispersou. Confira as barricadas e conserte o que quebrou.', '#86efac'); }
+      if (this.zeds.size < target && !weak) {
         for (let k = 0; k < 12; k++) {
           const s = this.m.spawns[Math.floor(Math.random() * this.m.spawns.length)];
           if (alive.some((p) => Math.hypot(p.x - s.x, p.y - s.y) < 35)) continue;
@@ -717,6 +736,22 @@ export class World {
       if (t > 1) this.heli = null;
       else { const x = this.heli.x0 + (this.heli.x1 - this.heli.x0) * t, y = this.heli.y0 + (this.heli.y1 - this.heli.y0) * t; if (Math.random() < dt * 2) this.noise(x, y, 34); }
     }
+  }
+  /** centro da base: estruturas construídas ou portas/janelas barricadas perto dos jogadores */
+  baseCenter(): { x: number; y: number } | null {
+    if (this.built.length >= 3) { const x = this.built.reduce((a, b) => a + b.x, 0) / this.built.length, y = this.built.reduce((a, b) => a + b.y, 0) / this.built.length; return { x: x + 0.5, y: y + 0.5 }; }
+    for (const p of this.players.values()) { if (p.dead) continue; let n = 0; for (const [i, d] of this.m.doors) if (d.bar > 0 && Math.hypot(i % MW - p.x, Math.floor(i / MW) - p.y) < 10) n++; for (const [i, w] of this.m.wins) if (w.bar > 0 && Math.hypot(i % MW - p.x, Math.floor(i / MW) - p.y) < 10) n++; if (n >= 2) return { x: p.x, y: p.y }; }
+    return null;
+  }
+  /** cria uma horda num anel em volta do alvo, já andando na direção dele */
+  hordeAt(x: number, y: number, n: number, r0: number, r1: number) {
+    let made = 0;
+    for (let k = 0; k < n * 4 && made < n; k++) {
+      const a = Math.random() * Math.PI * 2, d = r0 + Math.random() * (r1 - r0);
+      const z = this.spawnZ(x + Math.cos(a) * d, y + Math.sin(a) * d, Math.random() < 0.15 ? 'runner' : Math.random() < 0.06 ? 'bloated' : 'walker');
+      if (z) { z.st = 'invest'; z.tx = x + (Math.random() - 0.5) * 3; z.ty = y + (Math.random() - 0.5) * 3; made++; }
+    }
+    return made;
   }
   updateFires(dt: number) {
     for (const f of [...this.fires.values()]) {
@@ -806,6 +841,7 @@ export class World {
       const need = (def.mag ?? 6) - (it.ammo ?? 0); const have = this.count(p, def.ammo); const n = Math.min(need, have);
       this.consume(p, def.ammo, n); it.ammo = (it.ammo ?? 0) + n; this.sound('reload', p.x, p.y);
     }
+    if (k === 'hotwire') finishHotwire(this, p, Number(a), Number(b));
     if (k === 'pry') { const i = Number(a); const d = this.m.doors.get(i); if (d) { this.setDoor(i, { ...d, locked: false, open: true }); this.sound('wood', p.x, p.y); } }
     if (k === 'climb') { p.x = Number(a); p.y = Number(b); }
     if (k === 'bar') {
@@ -927,7 +963,7 @@ export class World {
     const doors: [number, number, number, number, number, number][] = []; for (const [i, d] of this.m.doors) doors.push([i, d.open ? 1 : 0, d.locked ? 1 : 0, Math.round(d.hp), d.bar, d.broken ? 1 : 0]);
     const wins: [number, number, number, number][] = []; for (const [i, w] of this.m.wins) wins.push([i, w.broken ? 1 : 0, w.bar, Math.round(w.hp)]);
     const zeds: number[][] = []; for (const z of this.zeds.values()) zeds.push([z.id, Math.round(z.x * 10), Math.round(z.y * 10), Object.keys(ZTYPES).indexOf(z.type), Math.round(z.hp)]);
-    return { v: 1, seed: this.m.seed, time: this.time, doors, wins, cont: Object.fromEntries(this.cont), piles: [...this.piles.values()].slice(-400), fires: [...this.fires.values()].filter((f) => f.camp), zeds, decals: this.decals.slice(-300), heliDone: this.heliDone, nextZ: this.nextZ, wood: this.m.objs.filter((o) => o.wood === false).map((o) => o.id), npcs: [...this.npcs.values()], story: this.story, built: this.built, grow: this.m.objs.filter((o) => o.type === 'horta').map((o) => [o.id, o.grow ?? 0]), tut: this.tut };
+    return { v: 1, seed: this.m.seed, time: this.time, doors, wins, cont: Object.fromEntries(this.cont), piles: [...this.piles.values()].slice(-400), fires: [...this.fires.values()].filter((f) => f.camp), zeds, decals: this.decals.slice(-300), heliDone: this.heliDone, nextZ: this.nextZ, wood: this.m.objs.filter((o) => o.wood === false).map((o) => o.id), npcs: [...this.npcs.values()], story: this.story, built: this.built, grow: this.m.objs.filter((o) => o.type === 'horta').map((o) => [o.id, o.grow ?? 0]), tut: this.tut, veh: [...this.vehicles.values()], quests: this.quests };
   }
   restore(s: ReturnType<World['snapshot']>, withZeds: boolean) {
     this.time = s.time; this.heliDone = s.heliDone; this.nextZ = s.nextZ ?? this.nextZ;
@@ -940,6 +976,8 @@ export class World {
     for (const id of s.wood ?? []) if (this.m.objs[id]) this.m.objs[id].wood = false;
     this.built = []; for (const b of (s.built ?? []) as Built[]) { const nb = { k: b.k, x: b.x, y: b.y }; this.built.push(nb); applyBuild(this, nb); }
     for (const [id, g] of (s.grow ?? []) as [number, number][]) { const o = this.m.objs.find((q) => q.type === 'horta' && q.id === id); if (o) o.grow = g; }
+    for (const v of ((s as { veh?: Veh[] }).veh ?? [])) { const o = this.m.objs[v.id]; if (o && o.x >= 0) { for (let j = o.y; j < o.y + o.h; j++) for (let i = o.x; i < o.x + o.w; i++) if (inb(i, j) && this.m.objAt[idx(i, j)] === o.id) this.m.objAt[idx(i, j)] = -1; o.x = -50; o.y = -50; } this.vehicles.set(v.id, { ...v, driver: null, sp: 0 }); }
+    this.quests = ((s as { quests?: Quest[] }).quests ?? []).map((q) => ({ ...q }));
     if ((s as { tut?: Tut | null }).tut !== undefined) this.tut = (s as { tut?: Tut | null }).tut ?? null;
     if (s.story) this.story = { ...newStory(), ...(s.story as StoryState) };
     if (s.npcs) { this.npcs = new Map((s.npcs as Npc[]).map((n) => [n.id, n])); } else if (this.role !== 'guest') populatePeople(this);

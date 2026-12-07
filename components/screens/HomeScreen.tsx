@@ -35,6 +35,7 @@ import type { HomeSectionId } from '@/lib/constants';
 import { ACCENT, DATE_KINDS, HABITS, MOODS, PHASES, statusOf, WATER_GOAL, wordOfTheDay } from '@/lib/constants';
 import type { Profile } from '@/lib/types';
 import { cn, daysBetween, firstName, fmtDay, greeting, hhmm, money, nextOccurrence, uid, ymd } from '@/lib/utils';
+import { useWide } from '@/lib/useWide';
 
 function QuickAction({ icon: Icon, label, onClick }: { icon: typeof Plus; label: string; onClick: () => void }) {
   return (
@@ -65,6 +66,7 @@ function PersonMini({ p, me }: { p: Profile; me?: boolean }) {
 }
 
 export function HomeScreen() {
+  const wide = useWide();
   const { me, partner, couple, rows, patch, todayHabit, toggleHabit, addWater, sendNudge } = useAtlas();
   const { navigate, openSheet, openNote, setBreathingOpen } = useUI();
   const { save, startSleep } = useAtlas();
@@ -388,11 +390,16 @@ export function HomeScreen() {
       />
       <SeasonBanner />
 
-      <div className="wide:columns-2 wide:gap-5 [&>div]:break-inside-avoid">
-        {layout.order.filter((id) => !layout.hidden.includes(id) && homeAllowed(id, mods)).map((id) => (
-          <div key={id} className="wide:inline-block wide:w-full">{blocks[id]}</div>
-        ))}
-      </div>
+      {(() => {
+        const ids = layout.order.filter((id) => !layout.hidden.includes(id) && homeAllowed(id, mods));
+        if (!wide) return ids.map((id) => <div key={id}>{blocks[id]}</div>);
+        // tela larga: duas colunas independentes, cada uma empilhando seus blocos sem buracos
+        return (
+          <div className="grid grid-cols-2 items-start gap-x-6">
+            {[0, 1].map((c) => <div key={c} className="min-w-0">{ids.filter((_, i) => i % 2 === c).map((id) => <div key={id} className="min-w-0">{blocks[id]}</div>)}</div>)}
+          </div>
+        );
+      })()}
       <button onClick={() => openSheet('editHome')} className="mx-auto mt-2 flex h-10 items-center gap-2 rounded-full px-5 text-[13px] font-medium muted">
         <LayoutGrid size={15} /> Editar tela
       </button>

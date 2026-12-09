@@ -25,6 +25,7 @@ import { Sheets } from '@/components/sheets/Sheets';
 import { BoxBreathing } from './BoxBreathing';
 import { TabBar } from './TabBar';
 import { AlarmHost } from '@/components/v6/Alarm';
+import { PausaHost } from '@/components/v6/Pausa';
 import { DutyHost, DutySync, TaskProofHost } from '@/components/v6/Duty';
 import { DayPlanHost } from '@/components/v6/DayPlan';
 import { KeepImportHost } from '@/components/v6/KeepImport';
@@ -158,6 +159,7 @@ export function AppShell() {
       <TextScale />
       <NativeEffects />
       <AlarmHost />
+      <PausaHost />
       <DutySync />
       <DutyHost />
       <DayPlanHost />

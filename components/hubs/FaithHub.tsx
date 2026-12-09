@@ -446,7 +446,7 @@ export function FaithHub() {
               <Section><BiblePlanMini /></Section>
               <Section><DevotionalCard /></Section>
               <Section><ActiveFast /></Section>
-              <Section title="Para agora"><ToolGrid ids={['psalm', 'narrated', 'acts']} /></Section>
+              <Section title="Para agora"><ToolGrid ids={['pausa', 'psalm', 'narrated', 'acts']} /></Section>
               <Section title="Estou orando por você"><PrayingFor /></Section>
             </>
           )}

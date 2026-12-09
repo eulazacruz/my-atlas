@@ -37,6 +37,7 @@ const MAP: Record<string, React.ComponentType> = {
   lectio: d(() => import('./FaithPlus').then((m) => m.LectioTool)),
   acts: d(() => import('./FaithPlus').then((m) => m.ActsTool)),
   examen: d(() => import('./FaithPlus').then((m) => m.ExamenTool)),
+  pausa: d(() => import('./Pausa').then((m) => m.PausaTool)),
   prayertimes: d(() => import('./FaithPlus').then((m) => m.PrayerTimesTool)),
   fruit: d(() => import('./FaithPlus').then((m) => m.FruitTool)),
   gifts: d(() => import('./FaithPlus').then((m) => m.GiftsTool)),

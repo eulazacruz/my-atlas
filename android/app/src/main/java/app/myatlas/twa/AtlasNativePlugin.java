@@ -635,6 +635,50 @@ public class AtlasNativePlugin extends Plugin {
         call.resolve();
     }
 
+    /* ───────── Pausa com Deus ───────── */
+    @PluginMethod
+    public void pausaSet(PluginCall call) {
+        android.content.Context c = getContext();
+        app.myatlas.twa.pausa.PausaStore.setConfig(c, call.getString("config", "{}"));
+        app.myatlas.twa.pausa.PausaReceiver.schedule(c);
+        if (!app.myatlas.twa.pausa.PausaStore.enabled(c) && app.myatlas.twa.pausa.PausaStore.pending(c) != null)
+            app.myatlas.twa.pausa.PausaStore.release(c, "Pausa com Deus desligada");
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void pausaState(PluginCall call) {
+        android.content.Context c = getContext();
+        JSObject r = new JSObject();
+        org.json.JSONObject p = app.myatlas.twa.pausa.PausaStore.pending(c);
+        r.put("pending", p == null ? null : p.toString());
+        r.put("log", app.myatlas.twa.pausa.PausaStore.log(c).toString());
+        r.put("overlay", app.myatlas.twa.pausa.PausaReceiver.overlay(c));
+        r.put("exact", app.myatlas.twa.alarm.AlarmScheduler.canExact(c));
+        boolean fs = true;
+        if (Build.VERSION.SDK_INT >= 34) {
+            android.app.NotificationManager nm = (android.app.NotificationManager) c.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+            fs = nm == null || nm.canUseFullScreenIntent();
+        }
+        r.put("fullScreen", fs);
+        call.resolve(r);
+    }
+
+    /** Abre a tela nativa para um horário vencido (ou teste, slot 9). */
+    @PluginMethod
+    public void pausaOpen(PluginCall call) {
+        android.content.Context c = getContext();
+        String date = call.getString("date", app.myatlas.twa.pausa.PausaStore.today());
+        int slot = call.getInt("slot", 0);
+        JSObject r = new JSObject();
+        if (app.myatlas.twa.pausa.PausaStore.isDone(c, date, slot)) { r.put("opened", false); call.resolve(r); return; }
+        if (app.myatlas.twa.pausa.PausaStore.verse(c, date) == null) { call.reject("sem versículo salvo"); return; }
+        app.myatlas.twa.pausa.PausaStore.setPending(c, date, slot);
+        app.myatlas.twa.pausa.PausaReceiver.start(c);
+        r.put("opened", true);
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void speechAvailable(PluginCall call) {
         JSObject o = new JSObject();

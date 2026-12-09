@@ -36,6 +36,7 @@ export const TOOL_META: Record<string, ToolMeta> = {
   lectio: { title: 'Lectio Divina', hint: 'Ler, meditar, orar, descansar', emoji: '🕯️', tab: 'faith' },
   acts: { title: 'Oração em 4 partes', hint: 'Adoração, confissão, gratidão, súplica', emoji: '🙌', tab: 'faith' },
   examen: { title: 'Revisão do dia com Deus', hint: '5 minutos antes de dormir', emoji: '🌌', tab: 'faith' },
+  pausa: { title: 'Pausa com Deus', hint: '2 leituras por dia em tela cheia', emoji: '🙏', tab: 'faith' },
   prayertimes: { title: 'Horários de oração', hint: '3 pausas por dia', emoji: '🔔', tab: 'faith' },
   fruit: { title: 'Fruto do Espírito', hint: 'Autoavaliação da semana', emoji: '🍇', tab: 'faith' },
   gifts: { title: 'Dons espirituais', hint: 'Descubra como você serve', emoji: '🎁', tab: 'faith' },

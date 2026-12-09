@@ -178,6 +178,29 @@
             </intent-filter>
         </receiver>
 
+        <!-- Pausa com Deus: leitura bíblica em tela cheia nos horários escolhidos -->
+        <activity
+            android:name=".pausa.PausaActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="app.myatlas.pausa"
+            android:screenOrientation="fullUser"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+        <service
+            android:name=".pausa.PausaService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Leitura bíblica que o próprio usuário agendou: mantém a tela da leitura aberta até ele concluir" />
+        </service>
+        <receiver android:name=".pausa.PausaReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- mini player: usa só teclas de mídia e avisos públicos dos players (sem acesso a notificações) -->
 </application>
 

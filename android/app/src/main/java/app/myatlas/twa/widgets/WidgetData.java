@@ -20,7 +20,7 @@ public final class WidgetData {
     @SuppressWarnings("unchecked")
     static final Class<? extends BaseWidget>[] ALL = new Class[]{
             CoupleWidget.class, TodayWidget.class, WaterWidget.class, CycleWidget.class, PetWidget.class,
-            FinanceWidget.class, DateWidget.class, WordWidget.class, QuickWidget.class, NeedsWidget.class, HabitsWidget.class
+            FinanceWidget.class, DateWidget.class, WordWidget.class, QuickWidget.class, NeedsWidget.class, HabitsWidget.class, StackWidget.class
     };
 
     private WidgetData() { }

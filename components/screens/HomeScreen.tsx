@@ -32,6 +32,7 @@ import { FatigueThermometer, ListenFirst, openSos } from '@/components/hubs/Mind
 import { CoupleNightCard } from '@/components/hubs/LifeHub';
 import { AlertsCard, WeeklyTeaser } from '@/components/hubs/Weekly';
 import type { HomeSectionId } from '@/lib/constants';
+import { WidgetStack } from '@/components/v6/WidgetStack';
 import { ACCENT, DATE_KINDS, HABITS, MOODS, PHASES, statusOf, WATER_GOAL, wordOfTheDay } from '@/lib/constants';
 import type { Profile } from '@/lib/types';
 import { cn, daysBetween, firstName, fmtDay, greeting, hhmm, money, nextOccurrence, uid, ymd } from '@/lib/utils';
@@ -114,6 +115,7 @@ export function HomeScreen() {
   const mods = useModules();
   const blocks: Record<HomeSectionId, JSX.Element | null> = {
     social: <Section><div className="mb-3"><DayPlanCard /></div><ProofBanner /><ComplaintBanner /><InstantsStrip /></Section>,
+    stack: <WidgetStack />,
     lang: <Section><LangHomeCard /></Section>,
     books: <Section><ReadingHomeCard /></Section>,
     status: (

@@ -16,5 +16,6 @@
     <string name="w_quick">Ações rápidas</string>
     <string name="w_needs">Preciso de… — avise seu amor</string>
     <string name="w_habits">Hábitos e sono</string>
+    <string name="w_stack">Pilha: humor, conquistas, agenda e finanças. Deslize para trocar.</string>
     <string name="capacitor_background_geolocation_notification_channel_name">Localização em segundo plano</string>
 </resources>

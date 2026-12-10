@@ -2,7 +2,7 @@
 /* Compromissos obrigatórios: humor diário e tarefas com horário tocam como alarme e só somem quando são cumpridos. */
 import { AnimatePresence, motion } from 'framer-motion';
 import { Camera, Check, ChevronRight, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAtlas } from '@/components/providers/AtlasProvider';
 import { useUI } from '@/components/providers/UIProvider';
@@ -37,18 +37,45 @@ function lastMoodSlot(cfg: DutyCfg, now = new Date()) {
   return slots[0] ?? null;
 }
 
+/** Horários de humor como datas (ontem, hoje e amanhã), em ordem. */
+function moodSlots(cfg: DutyCfg, now = new Date()) {
+  const out: Date[] = [];
+  for (const off of [-1, 0, 1]) cfg.moodTimes.forEach((t) => { const [h, m] = t.split(':').map(Number); const d = new Date(now); d.setDate(d.getDate() + off); d.setHours(h, m, 0, 0); out.push(d); });
+  return out.sort((a, b) => a.getTime() - b.getTime());
+}
+/** Um horário de humor já está cumprido se houve registro desde o horário anterior a ele. */
+export function moodSlotDone(cfg: DutyCfg, slot: Date, logs: { profileId: string; createdAt: string }[], meId: string) {
+  const all = moodSlots(cfg, slot);
+  const prev = all.filter((d) => d.getTime() < slot.getTime()).pop() ?? new Date(slot.getTime() - 12 * 3600e3);
+  return logs.some((l) => l.profileId === meId && new Date(l.createdAt) >= prev);
+}
+
 /* ───── sincroniza com o despertador nativo ───── */
 export function DutySync() {
   const { me, rows } = useAtlas();
   const proofs = useEntries('task_proof');
   const tasks = rows('tasks');
+  const moods = rows('mood_logs');
   const [v, setV] = useState(0);
-  useEffect(() => { const on = () => setV((x) => x + 1); window.addEventListener('atlas:duty-cfg', on); return () => window.removeEventListener('atlas:duty-cfg', on); }, []);
+  useEffect(() => {
+    const on = () => setV((x) => x + 1);
+    window.addEventListener('atlas:duty-cfg', on);
+    const iv = setInterval(on, 5 * 60_000);
+    return () => { window.removeEventListener('atlas:duty-cfg', on); clearInterval(iv); };
+  }, []);
   const sig = useMemo(() => {
     if (!me) return '[]';
     const cfg = readDuty();
     const out: Record<string, unknown>[] = [];
-    if (cfg.moodOn) cfg.moodTimes.forEach((t) => out.push({ id: `mood-${t.replace(':', '')}`, time: t, days: [], on: true, kind: 'mood', title: '💭 Como você está?', text: 'Registre seu humor para desligar' }));
+    if (cfg.moodOn) {
+      const now = new Date();
+      cfg.moodTimes.forEach((t) => {
+        // próximo disparo deste horário; se o humor já foi registrado antes dele, o alarme pula essa vez
+        const next = moodSlots(cfg, now).find((d) => d > now && `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` === t);
+        const skipUntil = next && moodSlotDone(cfg, next, moods, me.id) ? next.getTime() + 60_000 : 0;
+        out.push({ id: `mood-${t.replace(':', '')}`, time: t, days: [], on: true, kind: 'mood', title: '💭 Como você está?', text: 'Registre seu humor para desligar', skipUntil });
+      });
+    }
     if (cfg.tasksOn) {
       const now = Date.now();
       tasks.filter((t) => !t.done && t.mandatory && t.dueTime && isMine(t, me.id)).forEach((t) => {
@@ -59,7 +86,7 @@ export function DutySync() {
       });
     }
     return JSON.stringify(out);
-  }, [me, tasks, proofs, v]);
+  }, [me, tasks, proofs, moods, v]);
   useEffect(() => {
     try { localStorage.setItem(EXTRA_KEY, sig); } catch { /* noop */ }
     import('./Alarm').then((m) => m.resync()).catch(() => {});
@@ -77,6 +104,8 @@ export function DutyHost() {
   const [gate, setGate] = useState<Gate | null>(null);
   const tasks = rows('tasks');
   const logs = rows('mood_logs');
+  const logsRef = useRef(logs);
+  logsRef.current = logs;
 
   const check = useCallback(() => {
     if (!me || gate) return;
@@ -85,7 +114,7 @@ export function DutyHost() {
     if (cfg.moodOn) {
       const slot = lastMoodSlot(cfg);
       const key = `my-atlas:mood-done:${ymd()}:${slot?.toTimeString().slice(0, 5)}`;
-      if (slot && !localStorage.getItem(key) && !logs.some((l) => l.profileId === me.id && new Date(l.createdAt) >= slot)) return setGate({ kind: 'mood', id: `mood-${slot.toTimeString().slice(0, 5).replace(':', '')}`, ring: false });
+      if (slot && !localStorage.getItem(key) && !moodSlotDone(cfg, slot, logs, me.id)) return setGate({ kind: 'mood', id: `mood-${slot.toTimeString().slice(0, 5).replace(':', '')}`, ring: false });
     }
     // virada do dia: pede o humor de novo (pode deixar para depois)
     if (me.moodStale && localStorage.getItem('my-atlas:daily-mood') !== '0' && !dayPlanHasMood()) {
@@ -102,7 +131,13 @@ export function DutyHost() {
   useEffect(() => {
     const onDuty = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
-      if (id.startsWith('mood-')) setGate({ kind: 'mood', id, ring: true });
+      if (id.startsWith('mood-')) {
+        // o alarme tocou mas o humor já tinha sido registrado: desliga e não mostra nada
+        const cfg = readDuty();
+        const slot = lastMoodSlot(cfg);
+        if (me && slot && moodSlotDone(cfg, slot, logsRef.current, me.id)) { if (isNative()) AtlasNative.stopAlarm().catch(() => {}); return; }
+        setGate({ kind: 'mood', id, ring: true });
+      }
       else if (id.startsWith('task-')) setGate({ kind: 'task', id, taskId: id.slice(5), ring: true });
     };
     window.addEventListener('atlas:duty', onDuty);

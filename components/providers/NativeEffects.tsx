@@ -6,6 +6,7 @@ import { useUI, type View } from '@/components/providers/UIProvider';
 import { useCycle } from '@/components/shell/useCycle';
 import { activeSleep, caffeineAt, fmtDuration, lastNight } from '@/lib/body';
 import { DAILY_WORDS, DATE_KINDS, HABITS, MOODS, PHASES, statusOf, WATER_GOAL, wordOfTheDay } from '@/lib/constants';
+import { pausaReadsLocal, questFor, WORLDS } from '@/lib/quest';
 import { savePushToken } from '@/lib/db';
 import { getCutout, isNative, onDeepLink, pushWidgetData, registerPush, scheduleLocal, type Scheduled } from '@/lib/native';
 import { petStats } from '@/lib/pet';
@@ -355,6 +356,22 @@ export function NativeEffects() {
         priorities: state.db.entries.filter((e) => e.kind === 'priority' && e.createdBy === me.id && e.date === today).map((e) => ({ title: e.title, done: e.done })),
         shopping: { count: state.db.shopping_items.filter((i) => !i.checked).length, items: state.db.shopping_items.filter((i) => !i.checked).slice(0, 4).map((i) => i.name) },
         sleep: { last: ln?.durationMin ? fmtDuration(ln.durationMin) : '—', sleeping: !!activeSleep(state.db.sleep_logs, me.id), caffeine22: caf },
+        stack: (() => {
+          // pilha de widgets (deslizável na tela inicial)
+          const q = questFor(((t: keyof typeof state.db) => state.db[t]) as never, me.id, pausaReadsLocal());
+          const w = WORLDS[q.world];
+          const done = HABITS.filter((x) => h?.[x.key]).length;
+          const moodToday = state.db.mood_logs.some((m) => m.profileId === me.id && ymd(new Date(m.createdAt)) === today);
+          const nowIso = new Date().toISOString();
+          const ev = state.db.events.filter((e) => e.startsAt >= nowIso).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+          const tcount = state.db.tasks.filter((x) => !x.done && x.dueDate && x.dueDate <= today && (!x.assignee || x.assignee === me.id)).length;
+          return [
+            { label: 'HUMOR E HÁBITOS', title: moodToday ? `${MOODS[me.mood].emoji} ${MOODS[me.mood].label}` : '💭 Como você está?', sub: moodToday ? 'Humor registrado hoje ✓' : 'Toque para registrar', line: `${done}/${HABITS.length} hábitos · 💧 ${((h?.waterMl ?? 0) / 1000).toFixed(1)}L`, progress: Math.round((done / HABITS.length) * 100), c1: '#34d399', c2: '#0f766e', path: 'mood' },
+            { label: 'CONQUISTAS', title: `${w.emoji} Mundo ${q.world + 1}-${q.inWorld}`, sub: w.name, line: `Faltam ${q.need - q.into} XP · ⭐ ${q.badges.filter((b) => b.done).length} medalhas`, progress: Math.round((q.into / q.need) * 100), c1: w.from, c2: w.to, path: 'tool/conquistas' },
+            { label: 'AGENDA', title: ev ? ev.title : 'Nada marcado', sub: ev ? `${ymd(new Date(ev.startsAt)) === today ? 'Hoje' : new Date(ev.startsAt).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' })}${ev.allDay ? '' : ` · ${hhmm(ev.startsAt)}`}` : 'Aproveite o dia', line: tcount ? `✅ ${tcount} ${tcount === 1 ? 'tarefa' : 'tarefas'} para hoje` : '✅ Nenhuma tarefa pendente', progress: -1, c1: '#60a5fa', c2: '#4338ca', path: 'open/agenda' },
+            { label: 'FINANÇAS DO MÊS', title: money(balance), sub: 'Saldo do mês', line: `Gasto: ${money(spent)} (${Math.round((spent / couple.monthlyBudget) * 100)}% do orçamento)`, progress: Math.min(100, Math.round((spent / couple.monthlyBudget) * 100)), c1: '#fbbf24', c2: '#c2410c', path: 'open/finance' },
+          ];
+        })(),
       });
     }, 1200);
     return () => window.clearTimeout(t);

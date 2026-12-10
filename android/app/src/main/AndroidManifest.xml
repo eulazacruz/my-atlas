@@ -178,6 +178,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- pilha de widgets (estilo HyperOS) -->
+        <receiver android:name=".widgets.StackWidget" android:exported="false" android:label="Pilha Vivalo">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_stack_info" />
+        </receiver>
+        <service android:name=".widgets.StackWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <!-- Pausa com Deus: leitura bíblica em tela cheia nos horários escolhidos -->
         <activity
             android:name=".pausa.PausaActivity"

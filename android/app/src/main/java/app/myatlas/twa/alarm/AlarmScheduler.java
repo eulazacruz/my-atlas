@@ -47,6 +47,7 @@ public class AlarmScheduler {
                 cal.add(Calendar.DAY_OF_YEAR, i);
                 cal.set(Calendar.HOUR_OF_DAY, h); cal.set(Calendar.MINUTE, m); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
                 if (cal.getTimeInMillis() <= now + 1000) continue;
+                if (cal.getTimeInMillis() <= a.optLong("skipUntil", 0)) continue; // humor já registrado antes do horário
                 int dow = cal.get(Calendar.DAY_OF_WEEK) - 1; // 0 = domingo
                 if (days == null || days.length() == 0) return cal.getTimeInMillis();
                 for (int k = 0; k < days.length(); k++) if (days.optInt(k) == dow) return cal.getTimeInMillis();

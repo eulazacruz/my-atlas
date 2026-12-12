@@ -169,11 +169,12 @@ export function Avatar({ profile, name, size = 36, ring }: { profile?: Profile |
         isB ? 'bg-neutral-300 text-black dark:bg-neutral-700 dark:text-white' : 'bg-black text-white dark:bg-white dark:text-black',
         ring && 'ring-2 ring-black/80 ring-offset-2 ring-offset-[var(--ring-gap)] dark:ring-white/80',
       )}
-      style={{ width: size, height: size, fontSize: size * 0.38 }}
+      style={{ width: size, height: size, minWidth: size, minHeight: size, flex: 'none', fontSize: size * 0.38 }}
     >
       {profile?.avatarUrl ? (
+        // foto sempre preenche o círculo e fica no centro (não remover position/inset/objectPosition)
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={profile.avatarUrl} alt={label} className="h-full w-full object-cover grayscale-[0.2]" referrerPolicy="no-referrer" />
+        <img src={profile.avatarUrl} alt={label} draggable={false} className="absolute inset-0 block h-full w-full object-cover grayscale-[0.2]" style={{ objectPosition: 'center' }} referrerPolicy="no-referrer" />
       ) : (
         initials(label) || '?'
       )}

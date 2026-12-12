@@ -13,8 +13,10 @@ export function RingAvatar({ p, size = 64 }: { p: Profile; size?: number }) {
   const c = 2 * Math.PI * r;
   const v = p.pending || p.moodStale ? 0 : p.mentalBattery / 100;
   return (
-    <div className="relative grid place-items-center" style={{ width: size + 16, height: size + 16 }}>
-      <svg width={size + 16} height={size + 16} className="absolute inset-0 -rotate-90">
+    /* ATENÇÃO: tamanho travado (flex: none + min/max) para a foto nunca sair do centro do anel,
+       mesmo quando o nome ao lado é comprido e a linha aperta. Não trocar por grid/flex centralizado. */
+    <div className="relative" style={{ width: size + 16, height: size + 16, minWidth: size + 16, maxWidth: size + 16, flex: 'none' }}>
+      <svg width={size + 16} height={size + 16} className="absolute left-0 top-0 -rotate-90" style={{ overflow: 'visible' }}>
         <circle cx={size / 2 + 8} cy={size / 2 + 8} r={r} fill="none" strokeWidth="3" className="stroke-black/10 dark:stroke-white/10" />
         <motion.circle
           cx={size / 2 + 8} cy={size / 2 + 8} r={r} fill="none" strokeWidth="3" strokeLinecap="round" className="stroke-black dark:stroke-white"
@@ -24,7 +26,9 @@ export function RingAvatar({ p, size = 64 }: { p: Profile; size?: number }) {
           transition={{ type: 'spring', stiffness: 80, damping: 18 }}
         />
       </svg>
-      <Avatar profile={p} size={size} />
+      <span className="absolute" style={{ left: 8, top: 8, width: size, height: size }}>
+        <Avatar profile={p} size={size} />
+      </span>
     </div>
   );
 }

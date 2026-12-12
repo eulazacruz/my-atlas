@@ -5,6 +5,7 @@
   "description": "My Atlas — Life & Couple OS (PWA)",
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/guards.mjs",
     "build": "next build",
     "cap:sync": "npx cap sync android",
     "start": "next start",

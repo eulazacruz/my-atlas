@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { useAtlas } from '@/components/providers/AtlasProvider';
 import { useTestIsland } from '@/components/shell/useTestIsland';
 import { DataSettings, ExperienceSettings, SecuritySettings } from '@/components/fx/MoreSettings';
+import { GoogleSyncSettings } from '@/components/v6/GSync';
 import { GoogleCalendarSettings, IslandCalibration, IslandOutside, IslandSimulator, PrivacyAndPermissions } from './SettingsExtras';
 import { DriveSettings, ModulesSettings, PrivacySettings } from './AccountSettings';
 import { Button, Chip, Field, Glass, PageHeader, Section } from '@/components/ui/primitives';
@@ -124,6 +125,7 @@ export function SettingsScreen() {
       <IslandCalibration />
       <ExperienceSettings />
       <SecuritySettings />
+      <GoogleSyncSettings />
       <GoogleCalendarSettings />
       <DataSettings />
       <PrivacyAndPermissions />

@@ -27,6 +27,7 @@ import { TabBar } from './TabBar';
 import { AlarmHost } from '@/components/v6/Alarm';
 import { PausaHost } from '@/components/v6/Pausa';
 import { QuestHost } from '@/components/v6/Quest';
+import { GSyncHost } from '@/components/v6/GSync';
 import { DutyHost, DutySync, TaskProofHost } from '@/components/v6/Duty';
 import { DayPlanHost } from '@/components/v6/DayPlan';
 import { KeepImportHost } from '@/components/v6/KeepImport';
@@ -162,6 +163,7 @@ export function AppShell() {
       <AlarmHost />
       <PausaHost />
       <QuestHost />
+      <GSyncHost />
       <DutySync />
       <DutyHost />
       <DayPlanHost />

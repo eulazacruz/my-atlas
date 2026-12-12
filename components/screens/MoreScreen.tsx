@@ -53,6 +53,7 @@ export function MoreScreen() {
   return (
     <div>
       <PageHeader title="Mais" subtitle={couple?.name ?? 'Nós dois'} actions={<IconButton label="Ajustes" onClick={() => navigate('settings')}><Settings size={18} /></IconButton>} />
+      <Section><ToolRow id="casa" sub="Kit de emergência, guias, checklist e combinados" /><div className="h-2" /><ToolRow id="conquistas" sub="Fases, medalhas e ranking do casal" /></Section>
       <Section><ToolRow id="crescer" sub="Comunicação, psicologia, coach e combinados" /><div className="h-2" /><ToolRow id="detox" sub="Bloqueie apps nos horários que você escolher" /></Section>
       <Section><ToolRow id="idiomas" sub="Inglês e espanhol · lição do dia" /><div className="h-2" /><ToolRow id="livros" sub="Sua estante · ouvir, modo frase e leitura dinâmica" /><div className="h-2" /><ToolRow id="musica" sub="Spotify, YouTube e qualquer app de música" /><div className="h-2" /><ToolRow id="iptv" sub="Sua lista de canais M3U" /><div className="h-2" /><ToolRow id="camera" sub="ISO, obturador, foco manual e LUTs" /></Section>
       {mods.couple && !mods.hasPartner && (

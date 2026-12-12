@@ -5,6 +5,7 @@ export interface ToolMeta { title: string; hint: string; emoji: string; tab: Too
 export const TOOL_META: Record<string, ToolMeta> = {
   /* Nós dois */
   social: { title: 'Nosso cantinho', hint: 'Instantes, timeline e mural', emoji: '📸', tab: 'home' },
+  casa: { title: 'Casa Segura', hint: 'Kit de emergência, guias e checklist do lar', emoji: '🛟', tab: 'home' },
   conquistas: { title: 'Caminho de conquistas', hint: 'Fases, medalhas e ranking do casal', emoji: '🏆', tab: 'home' },
   journey: { title: 'Jornada a Dois', hint: 'Conversas que aproximam', emoji: '🧭', tab: 'more' },
   games: { title: 'Jogos', hint: 'Terra Morta, ludo, xadrez, damas e mais', emoji: '🎮', tab: 'more' },

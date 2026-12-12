@@ -6,8 +6,8 @@ import { useAtlas } from '@/components/providers/AtlasProvider';
 import { Button, Chip, Glass, Section, Switch } from '@/components/ui/primitives';
 import { AtlasNative, ensureNotificationPermission, haptic, isNative, permissionState } from '@/lib/native';
 import {
-  addPausaLog, dueSlot, getPausaConfig, getPausaLog, logPausaFailure, PAUSA_EVENT, pausaStreak, setPausaConfig, verseFor,
-  type DayVerse, type PausaConfig, type PausaLog,
+  addPausaLog, dueSlot, getPausaConfig, getVerseNotifCfg, setVerseNotifCfg, getPausaLog, logPausaFailure, PAUSA_EVENT, pausaStreak, setPausaConfig, verseFor,
+  type DayVerse, type PausaConfig, type PausaLog, type VerseNotifCfg,
 } from '@/lib/pausa';
 import { BIBLE_ATTRIBUTION } from '@/lib/bible';
 import { addDays, cn, fmtDay, uid, ymd } from '@/lib/utils';
@@ -180,6 +180,8 @@ export function PausaTool() {
   const [today, setToday] = useState<DayVerse | null>(null);
   const [perms, setPerms] = useState<Perms | null>(null);
   const [explain, setExplain] = useState(false);
+  const [vn, setVn] = useState<VerseNotifCfg>(getVerseNotifCfg);
+  const updVn = (c: VerseNotifCfg) => { setVn(c); setVerseNotifCfg(c); };
   const native = isNative();
 
   const refresh = useCallback(async () => {
@@ -253,6 +255,20 @@ export function PausaTool() {
             <p className="mt-1 text-[13.5px] muted">Bíblia Livre (Almeida revisada, 2018), guardada no aparelho. Funciona sem internet.</p>
           </Glass>
         </div>
+      </Section>
+
+      <Section title="Versículos ao longo do dia">
+        <Glass className="p-4">
+          <p className="text-[14px] leading-snug">Além das pausas, versículos chegam na barra de notificações, sem abrir tela cheia. Cada um é diferente do versículo do dia.</p>
+          <div className="mt-3 flex flex-wrap gap-2">{[0, 2, 4, 6, 8].map((n) => <Chip key={n} active={vn.perDay === n} onClick={() => updVn({ ...vn, perDay: n })}>{n === 0 ? 'Desligado' : `${n} por dia`}</Chip>)}</div>
+          <div className="mt-3 flex items-center gap-2 text-[14px]">
+            <span className="muted">Entre</span>
+            <input type="time" value={vn.from} onChange={(e) => e.target.value && updVn({ ...vn, from: e.target.value })} className="input !w-32 !py-2" />
+            <span className="muted">e</span>
+            <input type="time" value={vn.to} onChange={(e) => e.target.value && updVn({ ...vn, to: e.target.value })} className="input !w-32 !py-2" />
+          </div>
+          {!native && <p className="mt-2 text-[12px] muted">As notificações funcionam no app do Android.</p>}
+        </Glass>
       </Section>
 
       {native && (

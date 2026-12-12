@@ -225,3 +225,42 @@ export function pausaStreak(log: PausaLog[], now = new Date()) {
   while (days.has(ymd(d))) { n++; d = addDays(d, -1); }
   return n;
 }
+
+/* ───── Versículos ao longo do dia (só notificação na barra, sem tela cheia) ───── */
+export interface VerseNotifCfg { perDay: number; from: string; to: string }
+export const VERSE_NOTIF_DEFAULT: VerseNotifCfg = { perDay: 4, from: '08:00', to: '21:00' };
+const K_VN = 'vivalo:verse-notif';
+export const getVerseNotifCfg = (): VerseNotifCfg => ({ ...VERSE_NOTIF_DEFAULT, ...read<Partial<VerseNotifCfg>>(K_VN, {}) });
+export function setVerseNotifCfg(c: VerseNotifCfg) { write(K_VN, c); ping(); }
+
+/** Versículos dos próximos dias em horários espalhados (diferentes do versículo do dia). Texto da Bíblia embutida. */
+export async function verseNotifs(days = 5, now = new Date()) {
+  const cfg = getVerseNotifCfg();
+  const out: { key: string; title: string; body: string; at: Date }[] = [];
+  if (cfg.perDay <= 0) return out;
+  const a = toMin(cfg.from), b = Math.max(toMin(cfg.to), a + 60);
+  const seg = (b - a) / cfg.perDay;
+  for (let d = 0; d < days; d++) {
+    const date = ymd(addDays(now, d));
+    const n = dayNumber(date);
+    const used = new Set([((n % REFS.length) + REFS.length) % REFS.length]);
+    for (let k = 0; k < cfg.perDay; k++) {
+      let i = (n * 7 + 3 + k * 11) % REFS.length;
+      while (used.has(i)) i = (i + 1) % REFS.length;
+      used.add(i);
+      const [, book, chapter, v1, v2 = v1] = REFS[ORDER[i]];
+      let s = (n * 131 + k * 977) % 2147483647 || 1;
+      const rnd = (s = (s * 16807) % 2147483647) / 2147483647;
+      const m = Math.round(a + seg * k + rnd * seg * 0.8);
+      const at = parseYmd(date); at.setHours(Math.floor(m / 60), m % 60, 0, 0);
+      if (at <= now) continue;
+      try {
+        const bk = await loadBook(book);
+        const text = (bk[chapter - 1] ?? []).slice(v1 - 1, v2).join(' ').trim();
+        if (!text) continue;
+        out.push({ key: `vn${date}${k}`, title: `📖 ${bookOf(book)?.name ?? ''} ${chapter}:${v1}${v2 !== v1 ? `-${v2}` : ''}`, body: text.length > 230 ? `${text.slice(0, 227)}…` : text, at });
+      } catch { /* sem o livro: pula */ }
+    }
+  }
+  return out;
+}

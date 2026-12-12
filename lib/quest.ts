@@ -42,7 +42,7 @@ export const XP_RULES: [string, string, number][] = [
 
 export interface Stats {
   moods: number; moodStreak: number; devotional: number; workout: number; water: number; waterStreak: number;
-  chapters: number; pausa: number; tasks: number; house: number; walks: number; sleep: number; notes: number;
+  chapters: number; pausa: number; quiz: number; tasks: number; house: number; walks: number; sleep: number; notes: number;
 }
 
 function streak(days: Set<string>) {
@@ -52,7 +52,7 @@ function streak(days: Set<string>) {
   return n;
 }
 
-export function statsFor(rows: Rows, id: string, pausaReads = 0): { stats: Stats; weekXp: number } {
+export function statsFor(rows: Rows, id: string, pausaReads = 0, quiz = 0): { stats: Stats; weekXp: number } {
   const weekAgo = Date.now() - 7 * 864e5;
   let weekXp = 0;
   const wk = (iso: string | null | undefined, xp: number) => { if (iso && new Date(iso).getTime() >= weekAgo) weekXp += xp; };
@@ -85,7 +85,7 @@ export function statsFor(rows: Rows, id: string, pausaReads = 0): { stats: Stats
     workout: habits.filter((h) => h.workout).length,
     water: habits.filter((h) => h.waterMl >= WATER_GOAL).length,
     waterStreak: streak(new Set(habits.filter((h) => h.waterMl >= WATER_GOAL).map((h) => h.logDate))),
-    chapters: reads.length, pausa: pausaReads, tasks: tasks.length, house: house.length, walks: walks.length, sleep: sleep.length, notes: notes.length,
+    chapters: reads.length, pausa: pausaReads, quiz, tasks: tasks.length, house: house.length, walks: walks.length, sleep: sleep.length, notes: notes.length,
   };
   return { stats, weekXp };
 }
@@ -107,6 +107,7 @@ export const BADGES: Badge[] = [
   { id: 'task100', emoji: '🚀', title: 'Imparável', hint: '100 tarefas concluídas', value: (s) => s.tasks, goal: 100 },
   { id: 'house20', emoji: '🏠', title: 'Lar em ordem', hint: '20 tarefas da casa', value: (s) => s.house, goal: 20 },
   { id: 'walk20', emoji: '🐶', title: 'Melhor amigo', hint: '20 passeios com o pet', value: (s) => s.walks, goal: 20 },
+  { id: 'casa5', emoji: '🛟', title: 'Casa Segura', hint: '5 acertos no teste da Casa Segura', value: (s) => s.quiz, goal: 5 },
   { id: 'notes20', emoji: '✍️', title: 'Memória grata', hint: '20 gratidões ou testemunhos', value: (s) => s.notes, goal: 20 },
 ];
 
@@ -115,8 +116,8 @@ export interface Quest {
   into: number; need: number; stats: Stats; badges: { b: Badge; v: number; done: boolean }[];
 }
 
-export function questFor(rows: Rows, id: string, pausaReads = 0): Quest {
-  const { stats: s, weekXp } = statsFor(rows, id, pausaReads);
+export function questFor(rows: Rows, id: string, pausaReads = 0, quiz = 0): Quest {
+  const { stats: s, weekXp } = statsFor(rows, id, pausaReads, quiz);
   const badges = BADGES.map((b) => ({ b, v: Math.min(b.goal, b.value(s)), done: b.value(s) >= b.goal }));
   const xp = s.moods * 5 + s.devotional * 10 + s.chapters * 8 + s.pausa * 10 + s.workout * 10 + s.water * 5 + s.tasks * 6 + s.house * 4 + s.walks * 4 + s.sleep * 3 + s.notes * 5 + badges.filter((x) => x.done).length * 50;
   let phase = 0; // fases concluídas

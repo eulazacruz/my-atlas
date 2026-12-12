@@ -7,6 +7,8 @@ import { useCycle } from '@/components/shell/useCycle';
 import { activeSleep, caffeineAt, fmtDuration, lastNight } from '@/lib/body';
 import { DAILY_WORDS, DATE_KINDS, HABITS, MOODS, PHASES, statusOf, WATER_GOAL, wordOfTheDay } from '@/lib/constants';
 import { pausaReadsLocal, questFor, WORLDS } from '@/lib/quest';
+import { verseNotifs } from '@/lib/pausa';
+import { CASA_DEFAULT, quizScore, seeded, TIPS } from '@/lib/casa';
 import { savePushToken } from '@/lib/db';
 import { getCutout, isNative, onDeepLink, pushWidgetData, registerPush, scheduleLocal, type Scheduled } from '@/lib/native';
 import { petStats } from '@/lib/pet';
@@ -146,6 +148,33 @@ export function NativeEffects() {
   const sharing = !!myLoc?.sharing;
   const [bgTick, setBgTick] = useState(0);
   const [remTick, setRemTick] = useState(0);
+  /* versículos na barra + dicas da Casa Segura (calculados à parte porque leem a Bíblia do aparelho) */
+  const [extraNotifs, setExtraNotifs] = useState<Scheduled[]>([]);
+  const casaCfg = (state?.db.entries ?? []).find((e) => e.kind === 'setting' && e.title === 'casa_segura')?.data?.tipsPerWeek;
+  useEffect(() => {
+    let alive = true;
+    const build = async () => {
+      const list: Scheduled[] = (await verseNotifs(5)).map((v) => ({ id: hashId(v.key), title: v.title, body: v.body, at: v.at }));
+      const per = typeof casaCfg === 'number' ? casaCfg : CASA_DEFAULT.tipsPerWeek;
+      const now = new Date();
+      for (let d = 0; d < 14; d++) {
+        const day = addDays(now, d);
+        const n = Math.floor(day.getTime() / 864e5);
+        const r = seeded(n * 7919 + 17);
+        // chance diária = vezes por semana / 7, horários variados entre 9h e 20h
+        if (r() < per / 7) {
+          const at = new Date(day); at.setHours(9 + Math.floor(r() * 11), Math.floor(r() * 60), 0, 0);
+          if (at > now) list.push({ id: hashId(`casa${ymd(day)}`), title: '🛟 Casa Segura', body: TIPS[Math.floor(r() * TIPS.length)], at });
+        }
+      }
+      if (alive) setExtraNotifs(list);
+    };
+    build();
+    const on = () => build();
+    window.addEventListener('vivalo:pausa', on);
+    const iv = setInterval(build, 6 * 3600_000);
+    return () => { alive = false; window.removeEventListener('vivalo:pausa', on); clearInterval(iv); };
+  }, [casaCfg]);
   useEffect(() => {
     const on = () => setRemTick((t) => t + 1);
     window.addEventListener('atlas:reminders', on);
@@ -302,8 +331,9 @@ export function NativeEffects() {
     const night = new Date();
     night.setHours(22, 30, 0, 0);
     list.push({ id: hashId('sleep'), title: 'Hora de desacelerar 🌙', body: 'Toque em "Iniciar sono" quando for deitar.', at: night });
+    list.push(...extraNotifs);
     return list;
-  }, [state, me, rows, cycle, gcal.events, remTick]);
+  }, [state, me, rows, cycle, gcal.events, remTick, extraNotifs]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -358,7 +388,7 @@ export function NativeEffects() {
         sleep: { last: ln?.durationMin ? fmtDuration(ln.durationMin) : '—', sleeping: !!activeSleep(state.db.sleep_logs, me.id), caffeine22: caf },
         stack: (() => {
           // pilha de widgets (deslizável na tela inicial)
-          const q = questFor(((t: keyof typeof state.db) => state.db[t]) as never, me.id, pausaReadsLocal());
+          const q = questFor(((t: keyof typeof state.db) => state.db[t]) as never, me.id, pausaReadsLocal(), quizScore());
           const w = WORLDS[q.world];
           const done = HABITS.filter((x) => h?.[x.key]).length;
           const moodToday = state.db.mood_logs.some((m) => m.profileId === me.id && ymd(new Date(m.createdAt)) === today);

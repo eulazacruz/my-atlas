@@ -7,15 +7,22 @@ import { Avatar, Glass, Section } from '@/components/ui/primitives';
 import { celebrate } from '@/lib/fx';
 import { PHASES_PER_WORLD, pausaReadsLocal, questFor, TOTAL_PHASES, WORLDS, XP_RULES, type Quest } from '@/lib/quest';
 import { cn, firstName } from '@/lib/utils';
+import { quizScore } from '@/lib/casa';
 
 export function useQuest() {
   const { me, partner, rows } = useAtlas();
   const [pz, setPz] = useState(0);
-  useEffect(() => { const on = () => setPz(pausaReadsLocal()); on(); window.addEventListener('vivalo:pausa', on); return () => window.removeEventListener('vivalo:pausa', on); }, []);
+  const [qz, setQz] = useState(0);
+  useEffect(() => {
+    const on = () => { setPz(pausaReadsLocal()); setQz(quizScore()); };
+    on();
+    window.addEventListener('vivalo:pausa', on); window.addEventListener('vivalo:casa', on);
+    return () => { window.removeEventListener('vivalo:pausa', on); window.removeEventListener('vivalo:casa', on); };
+  }, []);
   return useMemo(() => ({
-    mine: me ? questFor(rows, me.id, pz) : null,
+    mine: me ? questFor(rows, me.id, pz, qz) : null,
     theirs: partner && !partner.pending ? questFor(rows, partner.id, 0) : null,
-  }), [me, partner, rows, pz]);
+  }), [me, partner, rows, pz, qz]);
 }
 
 /* Comemora quando sobe de fase ou ganha medalha (montado no AppShell). */

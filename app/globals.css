@@ -241,7 +241,7 @@ body[data-reading='1'] nav { display: none; }
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-.lite .ambient { animation: none; }
+.lite .ambient { animation: none; inset: 0; contain: strict; } /* sem animação, a camada não precisa ser 40% maior que a tela */
 .lite .glass { background: rgba(255, 255, 255, 0.92); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 10px 24px -18px rgba(0, 0, 0, 0.3); }
 .lite.dark .glass { background: #121214; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.075), inset 0 1px 0 rgba(255, 255, 255, 0.05); }
 .lite .glass::before { display: none; }
@@ -263,3 +263,16 @@ body[data-reading='1'] nav { display: none; }
 @keyframes vivalo-fade-in { from { opacity: 0; } to { opacity: 1; } }
 .fade-in { animation: vivalo-fade-in 0.18s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .fade-in { animation: none; } }
+/* entrada em cascata dos atalhos (CSS no compositor, no lugar de molas em JavaScript) */
+@keyframes vivalo-rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.rise-in { animation: vivalo-rise-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .rise-in { animation: none; } }
+/* animações contínuas leves (rodam na placa de vídeo, não no JavaScript) */
+@keyframes vivalo-spin { to { transform: rotate(360deg); } }
+.spin-slow { animation: vivalo-spin 4s linear infinite; will-change: transform; display: inline-block; }
+@keyframes vivalo-beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+.beat { animation: vivalo-beat 1.6s ease-in-out infinite; will-change: transform; }
+@keyframes vivalo-bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -6px); } }
+.bob-x50 { animation: vivalo-bob 1.4s ease-in-out infinite; will-change: transform; }
+/* no modo leve (Android), borrões de filtro também saem: eram pintados de novo a cada mudança */
+.lite .blur-2xl, .lite .blur-3xl { display: none !important; } /* só fundos decorativos usam essas classes */

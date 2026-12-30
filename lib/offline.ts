@@ -22,14 +22,31 @@ export function readCache(): AtlasState | null {
   }
 }
 let cacheTimer: number | undefined;
+let pendingCache: AtlasState | null = null;
+let flushHooked = false;
+function flushCache() {
+  const s = pendingCache;
+  pendingCache = null;
+  if (!s) return;
+  try {
+    localStorage.setItem(LAST, s.meId);
+    localStorage.setItem(`${CACHE}:${s.meId}`, JSON.stringify(s));
+  } catch { /* cheio: ignora */ }
+}
+/* Guarda a cópia offline sem travar a tela: espera o usuário parar de mexer e o processador ficar livre.
+   Ao sair do app (tela apagada/minimizado) grava na hora para não perder nada. */
 export function writeCache(s: AtlasState) {
+  pendingCache = s;
+  if (!flushHooked && typeof document !== 'undefined') {
+    flushHooked = true;
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushCache(); });
+    window.addEventListener('pagehide', flushCache);
+  }
   window.clearTimeout(cacheTimer);
   cacheTimer = window.setTimeout(() => {
-    try {
-      localStorage.setItem(LAST, s.meId);
-      localStorage.setItem(`${CACHE}:${s.meId}`, JSON.stringify(s));
-    } catch { /* cheio: ignora */ }
-  }, 800);
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(flushCache, { timeout: 4000 }); else flushCache();
+  }, 2500);
 }
 export function clearCache() {
   try {

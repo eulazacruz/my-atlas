@@ -154,7 +154,7 @@ function PostCard({ p, depth = 0 }: { p: Entry; depth?: number }) {
   };
   void rows;
   return (
-    <motion.div layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className={cn(depth === 0 ? 'glass p-4' : 'border-l-2 pl-3 pt-3 hairline')}>
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className={cn(depth === 0 ? 'glass p-4' : 'border-l-2 pl-3 pt-3 hairline')}>
       <div className="flex gap-3">
         <Avatar name={nameOf(p.createdBy)} size={depth ? 28 : 38} />
         <div className="min-w-0 flex-1">

@@ -13,9 +13,27 @@ import { cn, daysBetween, firstName, fmtDay, money, parseMoney, parseYmd, uid, y
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Values = Record<string, any>;
 
+/* Índice por tipo, refeito só quando a lista de registros muda (antes: um filtro inteiro por chamada, em ~110 lugares) */
+const byKindCache = new WeakMap<object, Map<string, Entry[]>>();
+const EMPTY: Entry[] = [];
+export function entriesOfKind(all: Entry[], kind: string): Entry[] {
+  let idx = byKindCache.get(all);
+  if (!idx) {
+    idx = new Map();
+    for (const e of all) { const l = idx.get(e.kind); if (l) l.push(e); else idx.set(e.kind, [e]); }
+    byKindCache.set(all, idx);
+  }
+  return idx.get(kind) ?? EMPTY;
+}
+/** Cópia própria (pode ser reordenada à vontade pela tela). */
 export function useEntries(kind: string) {
   const { rows } = useAtlas();
-  return rows('entries').filter((e) => e.kind === kind);
+  return entriesOfKind(rows('entries'), kind).slice();
+}
+/** Mesma lista enquanto os dados não mudam (para useMemo). Não reordenar no lugar. */
+export function useEntriesStable(kind: string) {
+  const { rows } = useAtlas();
+  return entriesOfKind(rows('entries'), kind);
 }
 
 /** Cria/atualiza um registro genérico. */

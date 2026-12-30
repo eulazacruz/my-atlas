@@ -130,7 +130,7 @@ export function InstantsStrip() {
             <span className="block rounded-full p-[2.5px]" style={{ background: inbox.length ? `conic-gradient(${EMERALD}, #34D399, ${EMERALD})` : 'transparent' }}>
               <span className="block rounded-full bg-white p-[2px] dark:bg-black"><Avatar profile={partner} size={48} /></span>
             </span>
-            {inbox.length > 0 && <motion.span animate={{ scale: [1, 1.15, 1] }} transition={{ repeat: Infinity, duration: 1.6 }} className="absolute -bottom-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold text-white ring-2 ring-white dark:ring-black" style={{ background: EMERALD }}>{inbox.length}</motion.span>}
+            {inbox.length > 0 && <span className="beat absolute -bottom-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold text-white ring-2 ring-white dark:ring-black" style={{ background: EMERALD }}>{inbox.length}</span>}
           </motion.button>
           <button onClick={() => (inbox.length ? setView(true) : navigate('tool', 'social'))} className="min-w-0 flex-1 text-left">
             <p className="text-[15px] font-semibold">{inbox.length ? `${firstName(partner?.displayName ?? '')} mandou ${inbox.length > 1 ? `${inbox.length} instantes` : 'um instante'}` : 'Nosso cantinho'}</p>

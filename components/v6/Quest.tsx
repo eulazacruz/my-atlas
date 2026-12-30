@@ -95,7 +95,7 @@ function WorldMap({ q, avatar }: { q: Quest; avatar: React.ReactNode }) {
                 return (
                   <div key={n} ref={here ? cur : undefined} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${pts[i].x}%`, top: pts[i].y }}>
                     {here && (
-                      <motion.div animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 1.4 }} className="absolute -top-12 left-1/2 -translate-x-1/2">{avatar}</motion.div>
+                      <div className="bob-x50 absolute -top-12 left-1/2">{avatar}</div>
                     )}
                     <div className={cn('grid h-14 w-14 place-items-center rounded-full border-4 text-[22px] font-bold shadow-lg',
                       done ? 'border-white bg-yellow-300 text-yellow-900' : here ? 'border-white bg-white/90 text-black' : 'border-white/40 bg-black/25 text-white/70')}>

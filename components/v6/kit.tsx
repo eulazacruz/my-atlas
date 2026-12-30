@@ -2,7 +2,7 @@
 /* Peças compartilhadas da v6: grid de ferramentas, abas em pílula, passo a passo, cronômetro. */
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useAtlas } from '@/components/providers/AtlasProvider';
 import { useUI } from '@/components/providers/UIProvider';
 import { Button } from '@/components/ui/primitives';
@@ -25,21 +25,19 @@ export function ToolGrid({ ids: all, cols = 3, badges }: { ids: string[]; cols?:
         if (!m) return null;
         const b = badges?.[id];
         return (
-          <motion.button
+          <button
+            type="button"
             key={id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: Math.min(i * 0.025, 0.3), type: 'spring', stiffness: 500, damping: 34 }}
-            whileTap={{ scale: 0.94 }}
             onClick={() => navigate('tool', id)}
-            className="glass relative flex flex-col items-start gap-2 !rounded-[22px] p-3 text-left"
+            style={{ animationDelay: `${Math.min(i * 25, 300)}ms` }}
+            className="rise-in glass relative flex flex-col items-start gap-2 !rounded-[22px] p-3 text-left transition-transform duration-150 active:scale-[0.94]"
           >
             <span className="grid h-10 w-10 place-items-center rounded-[14px] bg-black/[0.05] text-[21px] dark:bg-white/[0.07]">{m.emoji}</span>
             <span className="text-[13px] font-semibold leading-tight">{m.title}</span>
             {b !== undefined && b !== '' && b !== 0 && (
               <span className="absolute right-2.5 top-2.5 grid min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: EMERALD }}>{b}</span>
             )}
-          </motion.button>
+          </button>
         );
       })}
     </div>
@@ -53,27 +51,40 @@ export function ToolRow({ id, sub }: { id: string; sub?: string }) {
   const m = TOOL_META[id];
   if (!toolAllowed(id, mods)) return null;
   return (
-    <motion.button whileTap={{ scale: 0.98 }} onClick={() => navigate('tool', id)} className="glass flex w-full items-center gap-3 p-3.5 text-left">
+    <button type="button" onClick={() => navigate('tool', id)} className="glass flex w-full items-center gap-3 p-3.5 text-left transition-transform duration-150 active:scale-[0.98]">
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07]">{m.emoji}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold">{m.title}</span>
         <span className="block truncate text-[12.5px] muted">{sub ?? m.hint}</span>
       </span>
       <ChevronRight size={17} className="muted" />
-    </motion.button>
+    </button>
+  );
+}
+
+/* Pílulas com fundo deslizante: mede só quando a escolha muda (antes media a tela a cada atualização) */
+function PillsRow<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>(`[data-v="${CSS.escape(value)}"]`);
+    if (el) setPos({ x: el.offsetLeft, w: el.offsetWidth });
+  }, [value, options.length]);
+  return (
+    <div ref={box} className="no-scrollbar relative -mx-4 mb-5 flex gap-2 overflow-x-auto px-4">
+      {pos && <span aria-hidden className="pointer-events-none absolute left-0 top-0 h-full rounded-full bg-black transition-[transform,width] duration-[360ms] ease-[cubic-bezier(0.32,1.2,0.5,1)] dark:bg-white" style={{ width: pos.w, transform: `translateX(${pos.x}px)` }} />}
+      {options.map(([v, l]) => (
+        <button key={v} data-v={v} onClick={() => onChange(v)} className={cn('relative shrink-0 rounded-full px-4 py-2 text-[14px] font-semibold transition-colors', value === v ? 'text-white dark:text-black' : 'glass-thin', value === v && !pos && 'bg-black dark:bg-white')}>
+          <span className="relative">{l}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
 export function Pills<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
   return (
-    <div className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4">
-      {options.map(([v, l]) => (
-        <button key={v} onClick={() => onChange(v)} className={cn('relative shrink-0 rounded-full px-4 py-2 text-[14px] font-semibold', value === v ? 'text-white dark:text-black' : 'glass-thin')}>
-          {value === v && <motion.span layoutId={`pill-${options.map((o) => o[0]).join('')}`} className="absolute inset-0 rounded-full bg-black dark:bg-white" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
-          <span className="relative">{l}</span>
-        </button>
-      ))}
-    </div>
+    <PillsRow value={value} onChange={onChange} options={options} />
   );
 }
 

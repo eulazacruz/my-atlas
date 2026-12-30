@@ -74,7 +74,7 @@ export function SleepOverlay() {
     <AnimatePresence>
       {active && !hidden && (
         <motion.div className="fixed inset-0 z-[44] flex flex-col items-center justify-center bg-black text-white" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <motion.div className="absolute h-72 w-72 rounded-full bg-indigo-500/10 blur-3xl" animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 8, repeat: Infinity }} />
+          <div className="absolute h-72 w-72 animate-[vivalo-beat_8s_ease-in-out_infinite] rounded-full bg-indigo-500/10 blur-3xl" />
           <Moon size={34} className="relative opacity-70" />
           <p className="relative mt-5 text-[13px] uppercase tracking-[0.2em] text-white/40">Modo sono</p>
           <p className="relative mt-2 text-[54px] font-light tabular-nums tracking-tight">{new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>

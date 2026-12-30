@@ -1,9 +1,11 @@
 /* Ponte com o Android (Capacitor). No navegador tudo vira no-op. */
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
+let nativeCached: boolean | null = null;
 export const isNative = () => {
+  if (nativeCached !== null) return nativeCached;
   try {
-    return Capacitor.isNativePlatform();
+    return (nativeCached = Capacitor.isNativePlatform());
   } catch {
     return false;
   }

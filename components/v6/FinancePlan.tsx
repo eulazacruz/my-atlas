@@ -201,7 +201,7 @@ function Jars() {
         {list.map((j) => {
           const pct = Math.min(100, ((Number(j.data.saved) || 0) / (Number(j.data.target) || 1)) * 100);
           return (
-            <motion.div key={j.id} layout className="glass p-3.5">
+            <motion.div key={j.id} className="glass p-3.5">
               <div className="flex items-start"><span className="flex-1 text-[24px]">{j.data.emoji}</span><button onClick={() => window.confirm('Remover caixinha?') && del(j.id)} className="muted"><Trash2 size={12} /></button></div>
               <p className="mt-1 truncate text-[14px] font-semibold">{j.title}</p>
               <p className="text-[12px] tabular-nums muted">{money(j.data.saved || 0)} de {money(j.data.target)}</p>

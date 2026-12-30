@@ -53,7 +53,7 @@ export function ShoppingScreen() {
           <div className="glass overflow-hidden">
             <AnimatePresence initial={false}>
               {g.list.map((i) => (
-                <motion.div key={i.id} layout exit={{ opacity: 0, height: 0 }} className="flex items-center gap-3 border-b px-4 py-3 last:border-0 hairline">
+                <motion.div key={i.id} exit={{ opacity: 0, height: 0 }} className="flex items-center gap-3 border-b px-4 py-3 last:border-0 hairline">
                   <CheckCircle checked={false} onClick={() => patch('shopping_items', i.id, { checked: true, checkedBy: me.id, checkedAt: new Date().toISOString() })} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px]">{i.name}</p>

@@ -38,19 +38,29 @@ export const isSameDay = (a: Date, b: Date) => ymd(a) === ymd(b);
 export const WEEK_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 export const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-export function fmtDay(s: string | Date, opts: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short' }) {
-  const d = typeof s === 'string' ? (s.length <= 10 ? parseYmd(s) : new Date(s)) : s;
-  return d.toLocaleDateString('pt-BR', opts).replace('.', '');
+/* Formatadores de data reaproveitados: criar um Intl a cada chamada é caro em listas longas */
+const fmtCache = new Map<string, Intl.DateTimeFormat>();
+export function dtf(opts: Intl.DateTimeFormatOptions) {
+  const k = JSON.stringify(opts);
+  let f = fmtCache.get(k);
+  if (!f) { f = new Intl.DateTimeFormat('pt-BR', opts); fmtCache.set(k, f); }
+  return f;
 }
+const DAY_DEFAULT: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short' };
+export function fmtDay(s: string | Date, opts: Intl.DateTimeFormatOptions = DAY_DEFAULT) {
+  const d = typeof s === 'string' ? (s.length <= 10 ? parseYmd(s) : new Date(s)) : s;
+  return dtf(opts).format(d).replace('.', '');
+}
+const HHMM: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
 export function hhmm(iso: string) {
-  return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return dtf(HHMM).format(new Date(iso));
 }
 export function relDay(s: string) {
   const n = daysBetween(new Date(), parseYmd(s));
   if (n === 0) return 'Hoje';
   if (n === 1) return 'Amanhã';
   if (n === -1) return 'Ontem';
-  if (n > 1 && n < 7) return parseYmd(s).toLocaleDateString('pt-BR', { weekday: 'long' });
+  if (n > 1 && n < 7) return dtf({ weekday: 'long' }).format(parseYmd(s));
   return fmtDay(s);
 }
 export function timeAgo(iso: string) {

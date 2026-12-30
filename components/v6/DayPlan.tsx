@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAtlas } from '@/components/providers/AtlasProvider';
 import { useUI } from '@/components/providers/UIProvider';
-import { useEntries, useEntryActions } from '@/components/ui/Collection';
+import { useEntries, useEntriesStable, useEntryActions } from '@/components/ui/Collection';
 import { CONTEXT_STATUS, MOOD_ORDER, MOODS, WATER_GOAL } from '@/lib/constants';
 import { DEFAULT_RESET_HOUR, lastReset, periodKey } from '@/lib/daily';
 import { celebrate, playSound } from '@/lib/fx';
@@ -42,9 +42,9 @@ export function useDayStatus() {
   const { me, rows, couple, todayHabit } = useAtlas();
   const hour = couple?.dayResetHour ?? DEFAULT_RESET_HOUR;
   const since = lastReset(hour);
-  const dayEntries = useEntries('day_item');
-  const qchecks = useEntries('qcheck');
-  const gratitude = useEntries('gratitude');
+  const dayEntries = useEntriesStable('day_item');
+  const qchecks = useEntriesStable('qcheck');
+  const gratitude = useEntriesStable('gratitude');
   const [cfg, setCfg] = useState<DayCfg>(readDayCfg);
   useEffect(() => { const on = () => setCfg(readDayCfg()); window.addEventListener('atlas:dayplan', on); return () => window.removeEventListener('atlas:dayplan', on); }, []);
   const status = useMemo(() => {
@@ -67,7 +67,8 @@ export function useDayStatus() {
     s.tarefas = !rows('tasks').some((t) => !t.done && (t.assignee === me.id || (t.assignee === null && t.createdBy === me.id)) && t.dueDate && t.dueDate <= ymd()) || marked('tarefas');
     s.gratidao = gratitude.some((e) => e.createdBy === me.id && after(e.createdAt)) || marked('gratidao');
     return s;
-  }, [me, rows, todayHabit, dayEntries, qchecks, gratitude, since, hour]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, rows, todayHabit, dayEntries, qchecks, gratitude, since.getTime(), hour]);
   const items = DAY_ITEMS.filter((i) => cfg.items.includes(i.id));
   const done = items.filter((i) => status[i.id]).length;
   return { cfg, setCfg: (c: DayCfg) => { writeDayCfg(c); setCfg(c); }, items, status, done, total: items.length, hour };

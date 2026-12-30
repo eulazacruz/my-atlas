@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useUI } from '@/components/providers/UIProvider';
 import type { Profile } from '@/lib/types';
 import { cn, initials } from '@/lib/utils';
+import { useSwipeDown } from '@/lib/swipe';
 
 /* ───────── Superfícies ───────── */
 export function Glass({ className, children, onClick }: { className?: string; children: ReactNode; onClick?: () => void }) {
@@ -130,10 +131,9 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       onClick={() => onChange(!checked)}
       className={cn('relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors', checked ? 'bg-black dark:bg-white' : 'bg-black/10 dark:bg-white/15')}
     >
-      <motion.span
-        className={cn('absolute top-[3px] h-6 w-6 rounded-full shadow-md', checked ? 'bg-white dark:bg-black' : 'bg-white')}
-        animate={{ left: checked ? 23 : 3 }}
-        transition={{ type: 'spring', stiffness: 600, damping: 35 }}
+      <span
+        className={cn('absolute left-[3px] top-[3px] h-6 w-6 rounded-full shadow-md transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.5,1)]', checked ? 'bg-white dark:bg-black' : 'bg-white')}
+        style={{ transform: `translateX(${checked ? 20 : 0}px)` }}
       />
     </button>
   );
@@ -141,16 +141,21 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 
 export function Segmented<T extends string>({ options, value, onChange, id }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; id: string }) {
   return (
-    <div className="glass-thin flex p-1 !rounded-full">
+    <div className="glass-thin relative flex p-1 !rounded-full" data-seg={id}>
+      {/* bolha deslizante só com transform (CSS), sem medir layout */}
+      {options.findIndex((o) => o.value === value) >= 0 && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-1 top-1 h-9 rounded-full bg-white shadow-sm transition-transform duration-[360ms] ease-[cubic-bezier(0.32,1.2,0.5,1)] dark:bg-white/[0.14]"
+          style={{ width: `calc((100% - 8px) / ${options.length})`, transform: `translateX(${options.findIndex((o) => o.value === value) * 100}%)` }}
+        />
+      )}
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
           className={cn('relative h-9 flex-1 rounded-full text-[13px] font-semibold transition-colors', value === o.value ? '' : 'muted')}
         >
-          {value === o.value && (
-            <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-full bg-white shadow-sm dark:bg-white/[0.14]" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />
-          )}
           <span className="relative">{o.label}</span>
         </button>
       ))}
@@ -174,7 +179,7 @@ export function Avatar({ profile, name, size = 36, ring }: { profile?: Profile |
       {profile?.avatarUrl ? (
         // foto sempre preenche o círculo e fica no centro (não remover position/inset/objectPosition)
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={profile.avatarUrl} alt={label} draggable={false} className="absolute inset-0 block h-full w-full object-cover grayscale-[0.2]" style={{ objectPosition: 'center' }} referrerPolicy="no-referrer" />
+        <img src={profile.avatarUrl} alt={label} draggable={false} decoding="async" className="absolute inset-0 block h-full w-full object-cover grayscale-[0.2]" style={{ objectPosition: 'center' }} referrerPolicy="no-referrer" />
       ) : (
         initials(label) || '?'
       )}
@@ -230,6 +235,7 @@ export function Row({ children, onClick, className }: { children: ReactNode; onC
 
 /* ───────── Bottom Sheet ───────── */
 export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+  const swipe = useSwipeDown(onClose, { threshold: 120, elastic: 0.5 });
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -249,16 +255,16 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
           <motion.div
             role="dialog"
             aria-label={title}
-            className="fixed inset-x-0 bottom-0 z-40 mx-auto flex max-h-[92dvh] w-full max-w-lg flex-col wide:max-w-2xl rounded-t-[32px] bg-white/85 backdrop-blur-3xl backdrop-saturate-150 shadow-[0_-1px_0_rgba(255,255,255,0.9)_inset] dark:bg-[#111]/85 dark:shadow-[0_1px_0_rgba(255,255,255,0.08)_inset]"
+            className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-lg wide:max-w-2xl"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 380, damping: 38 }}
-            drag="y"
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.5 }}
-            dragListener
-            onDragEnd={(_, info) => info.offset.y > 120 && onClose()}
+          >
+          <div
+            ref={swipe.ref}
+            {...swipe.handlers}
+            className="flex max-h-[92dvh] w-full flex-col rounded-t-[32px] bg-white/85 backdrop-blur-3xl backdrop-saturate-150 shadow-[0_-1px_0_rgba(255,255,255,0.9)_inset] dark:bg-[#111]/85 dark:shadow-[0_1px_0_rgba(255,255,255,0.08)_inset]"
           >
             <div className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-black/15 dark:bg-white/20" />
             <div className="flex items-center justify-between px-5 pb-2 pt-3">
@@ -272,6 +278,7 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
             </div>
             {footer && <div className="border-t px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 hairline">{footer}</div>}
             {!footer && <div className="pb-[max(1rem,env(safe-area-inset-bottom))]" />}
+          </div>
           </motion.div>
         </>
       )}

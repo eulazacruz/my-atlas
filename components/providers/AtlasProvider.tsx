@@ -3,7 +3,7 @@
 import { bookOf } from '@/lib/bible';
 import { playSound, vibe } from '@/lib/fx';
 import { applyQueue, clearCache, enqueue, isNetworkError, readCache, readQueue, writeCache, writeQueue, type QueueOp } from '@/lib/offline';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useIsland } from '@/components/island/IslandProvider';
 import { CONTEXT_STATUS, HOUSE_TASKS, MOODS, NEEDS, PET_ACTIONS, statusOf, WATER_GOAL, WATER_STEP, type NeedKind, type PetActionKind } from '@/lib/constants';
 import { haptic, notifyNow } from '@/lib/native';
@@ -140,9 +140,8 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (mode === 'demo' && state) {
-      try {
-        localStorage.setItem(DEMO_KEY, JSON.stringify(state));
-      } catch { /* noop */ }
+      const t = window.setTimeout(() => { try { localStorage.setItem(DEMO_KEY, JSON.stringify(state)); } catch { /* noop */ } }, 1500);
+      return () => window.clearTimeout(t);
     }
   }, [state, mode]);
 
@@ -164,12 +163,12 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
       if (!TABLES.includes(table as TableName)) return;
       const t = table as TableName;
       const existing = (prev?.db[t] as any[] | undefined)?.find((x) => x.id === (row?.id ?? oldId));
-      setState((s) => {
+      startTransition(() => setState((s) => {
         if (!s) return s;
         const list = s.db[t] as any[];
         const next = type === 'DELETE' ? list.filter((x) => x.id !== oldId) : existing ? list.map((x) => (x.id === row.id ? row : x)) : [...list, row];
         return { ...s, db: { ...s.db, [t]: next } };
-      });
+      }));
       if (type === 'DELETE') return;
       const author = row.createdBy ?? row.walkedBy ?? row.profileId;
       const fromPartner = author && author !== myId;
@@ -298,6 +297,14 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
     [mode, sb],
   );
 
+  /* Atualização de dados sem travar a tela: o React redesenha em pedaços (modo concorrente),
+     intercalando com os quadros. Digitação continua imediata (campo controlado não pode atrasar). */
+  const commit = useCallback((ns: AtlasState) => {
+    const ev = typeof window !== 'undefined' ? (window.event as Event | undefined) : undefined;
+    if (ev && (ev.type === 'input' || ev.type === 'change' || ev.type === 'keydown' || ev.type === 'compositionend')) setState(ns);
+    else startTransition(() => setState(ns));
+  }, []);
+
   const save = useCallback(<K extends TableName>(t: K, row: Tables[K]) => {
     const s = ref.current;
     if (!s) return;
@@ -306,9 +313,9 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
     const next = exists ? list.map((x) => ((x as { id: string }).id === (row as { id: string }).id ? row : x)) : [...list, row];
     const ns = { ...s, db: { ...s.db, [t]: next } };
     ref.current = ns;
-    setState(ns);
+    commit(ns);
     write({ op: 'save', table: t, row, at: Date.now() });
-  }, [write, sb]);
+  }, [write, sb, commit]);
   const saveRef = useRef<(t: TableName, row: any) => void>(() => {});
   saveRef.current = save as (t: TableName, row: any) => void;
 
@@ -323,7 +330,7 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
     const old = (s.db[t] as any[]).find((x) => x.id === id);
     const ns = { ...s, db: { ...s.db, [t]: (s.db[t] as any[]).filter((x) => x.id !== id) } };
     ref.current = ns;
-    setState(ns);
+    commit(ns);
     write({ op: 'delete', table: t, id, at: Date.now() });
     // desfazer: itens que a pessoa apaga de propósito
     const UNDO: TableName[] = ['notes', 'tasks', 'events', 'transactions', 'entries', 'prayers', 'special_dates', 'goals', 'vault_items'];
@@ -338,7 +345,7 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
         actions: [{ label: 'Desfazer', primary: true, onClick: () => saveRef.current(t, old) }, { label: 'Ok' }],
       });
     }
-  }, [write, sb]);
+  }, [write, sb, commit]);
 
   const updateCouple = useCallback((partial: Partial<Couple>) => {
     const s = ref.current;

@@ -1,6 +1,6 @@
 'use client';
 /* Pilha de widgets no Início (estilo HyperOS): cartões de vidro empilhados; deslize para cima/baixo para trocar. */
-import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useMemo, useRef, useState } from 'react';
 import { useAtlas } from '@/components/providers/AtlasProvider';
 import { useUI } from '@/components/providers/UIProvider';
@@ -17,7 +17,7 @@ function Glassy({ tint, children }: { tint: [string, string]; children: React.Re
   return (
     <div className="relative h-full overflow-hidden rounded-[28px] border border-white/40 p-4 text-white shadow-[0_10px_30px_rgba(0,0,0,0.18),inset_0_1px_0_rgba(255,255,255,0.55)] backdrop-blur-xl dark:border-white/15"
       style={{ background: `linear-gradient(140deg, ${tint[0]}cc, ${tint[1]}b3)` }}>
-      <div className="pointer-events-none absolute -left-10 -top-16 h-40 w-56 rotate-[-18deg] rounded-full bg-white/25 blur-2xl" />
+      <div className="pointer-events-none absolute -left-16 -top-24 h-56 w-72 rotate-[-18deg] rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(255,255,255,0.3), rgba(255,255,255,0))' }} />
       <div className="relative h-full">{children}</div>
     </div>
   );
@@ -102,10 +102,37 @@ export function WidgetStack() {
   if (!cards.length) return null;
   const n = cards.length;
   const go = (d: number) => { vibrate(6); setTop((t) => (t + d + n) % n); };
-  const onEnd = (_: unknown, info: PanInfo) => {
+  /* arrasto com eventos de ponteiro simples (o "drag" do framer media a página a cada atualização) */
+  const drag = useRef<{ y0: number; t0: number; id: number; dy: number } | null>(null);
+  const card = useRef<HTMLDivElement | null>(null);
+  const setY = (dy: number, anim = false) => {
+    const el = card.current;
+    if (!el) return;
+    el.style.transition = anim ? 'transform 0.35s cubic-bezier(0.32,1.2,0.5,1)' : 'none';
+    el.style.transform = dy ? `translate3d(0, ${dy}px, 0)` : '';
+  };
+  const onDown = (e: React.PointerEvent) => {
+    drag.current = { y0: e.clientY, t0: performance.now(), id: e.pointerId, dy: 0 };
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* noop */ }
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const raw = e.clientY - d.y0;
+    d.dy = raw;
+    if (Math.abs(raw) > 6) dragging.current = true;
+    setY(raw * 0.5); // mesma "elasticidade" de antes
+  };
+  const onUp = (e: React.PointerEvent, open: () => void) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.id !== e.pointerId) return;
+    const v = (d.dy / Math.max(1, performance.now() - d.t0)) * 1000;
+    setY(0, true);
+    if (!dragging.current) { open(); return; }
     setTimeout(() => { dragging.current = false; }, 80);
-    if (info.offset.y < -40 || info.velocity.y < -400) go(1);
-    else if (info.offset.y > 40 || info.velocity.y > 400) go(-1);
+    if (d.dy < -40 || v < -400) go(1);
+    else if (d.dy > 40 || v > 400) go(-1);
   };
 
   return (
@@ -124,14 +151,17 @@ export function WidgetStack() {
                 animate={{ opacity: depth === 0 ? 1 : 0.75 - depth * 0.2, y: depth * 9, scale: 1 - depth * 0.05 }}
                 exit={{ opacity: 0, y: -40, scale: 1.02 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                drag={depth === 0 ? 'y' : false}
-                dragConstraints={{ top: 0, bottom: 0 }}
-                dragElastic={0.5}
-                onDragStart={() => { dragging.current = true; }}
-                onDragEnd={depth === 0 ? onEnd : undefined}
-                onTap={depth === 0 ? () => { if (!dragging.current) c.open(); } : undefined}
               >
-                <Glassy tint={c.tint}>{c.body}</Glassy>
+                <div
+                  ref={depth === 0 ? card : undefined}
+                  className="h-full"
+                  onPointerDown={depth === 0 ? onDown : undefined}
+                  onPointerMove={depth === 0 ? onMove : undefined}
+                  onPointerUp={depth === 0 ? (e) => onUp(e, c.open) : undefined}
+                  onPointerCancel={depth === 0 ? () => { drag.current = null; dragging.current = false; setY(0, true); } : undefined}
+                >
+                  <Glassy tint={c.tint}>{c.body}</Glassy>
+                </div>
               </motion.div>
             );
           })}

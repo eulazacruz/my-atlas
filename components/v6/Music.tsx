@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useUI } from '@/components/providers/UIProvider';
 import { AtlasNative, haptic, isNative, type MediaInfo } from '@/lib/native';
+import { useSwipeDown } from '@/lib/swipe';
 import { cn } from '@/lib/utils';
 
 export const MUSIC_APPS: { pkg: string; name: string; color: string; web: string }[] = [
@@ -89,6 +90,7 @@ export function MiniPlayer() {
   const show = isNative() && m.active && (m.playing || (!!m.title && pos > 0));
   const name = m.title || (m.app ? `Tocando no ${m.app}` : 'Tocando agora');
   const [hidden, setHidden] = useState(false);
+  const swipe = useSwipeDown(() => setHidden(true), { threshold: 40, elastic: 1 });
   const last = useRef('');
   useEffect(() => { const k = m.title || (m.playing ? 'playing' : ''); if (k && k !== last.current) { last.current = k; setHidden(false); } }, [m.title, m.playing]);
   const col = appColor(m.package);
@@ -98,8 +100,8 @@ export function MiniPlayer() {
     <AnimatePresence>
       {show && !hidden && view !== 'tool' && (
         <motion.div key="mini" initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 90, opacity: 0 }} transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-          drag="y" dragConstraints={{ top: 0, bottom: 0 }} onDragEnd={(_, i) => { if (i.offset.y > 40) setHidden(true); }}
-          className="fixed bottom-[calc(96px+env(safe-area-inset-bottom))] left-4 right-[84px] z-30 overflow-hidden rounded-[20px] shadow-[0_10px_30px_-8px_rgba(0,0,0,.6)] wide:bottom-[calc(20px+env(safe-area-inset-bottom))] wide:left-auto wide:right-[96px] wide:w-[250px]"
+          className="fixed bottom-[calc(96px+env(safe-area-inset-bottom))] left-4 right-[84px] z-30 wide:bottom-[calc(20px+env(safe-area-inset-bottom))] wide:left-auto wide:right-[96px] wide:w-[250px]">
+        <div ref={swipe.ref} {...swipe.handlers} className="overflow-hidden rounded-[20px] shadow-[0_10px_30px_-8px_rgba(0,0,0,.6)]"
           style={{ background: `linear-gradient(120deg, ${tint}, color-mix(in srgb, ${tint} 45%, #000))` }}>
           <div className="flex items-center gap-2.5 p-1.5 pr-2 text-white">
             <button onClick={() => navigate('tool', 'musica')} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
@@ -109,7 +111,8 @@ export function MiniPlayer() {
             <button onClick={() => ctl('toggle')} aria-label={m.playing ? 'Pausar' : 'Tocar'} className="grid h-10 w-10 place-items-center rounded-full bg-white/20">{m.playing ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" className="ml-0.5" />}</button>
             <button onClick={() => ctl('next')} aria-label="Próxima" className="grid h-10 w-8 place-items-center"><SkipForward size={19} fill="currentColor" /></button>
           </div>
-          {!!m.duration && <div className="h-[3px] bg-white/20"><div className="h-full bg-white/90 transition-[width] duration-500" style={{ width: `${(pos / m.duration) * 100}%` }} /></div>}
+          {!!m.duration && <div className="h-[3px] bg-white/20"><div className="h-full origin-left bg-white/90 transition-transform duration-500 ease-linear" style={{ transform: `scaleX(${Math.min(1, Math.max(0, pos / m.duration))})` }} /></div>}
+        </div>
         </motion.div>
       )}
     </AnimatePresence>,
@@ -119,7 +122,7 @@ export function MiniPlayer() {
 
 function Art({ src, className, spin }: { src?: string; className?: string; spin?: boolean }) {
   return src ? <img src={src} alt="" className={cn('shrink-0 object-cover shadow-md', className)} />
-    : <span className={cn('grid shrink-0 place-items-center bg-white/15 text-[20px]', className)}><motion.span animate={spin ? { rotate: 360 } : {}} transition={{ repeat: Infinity, duration: 4, ease: 'linear' }}>🎵</motion.span></span>;
+    : <span className={cn('grid shrink-0 place-items-center bg-white/15 text-[20px]', className)}><span className={spin ? 'spin-slow' : undefined}>🎵</span></span>;
 }
 
 /* ───── player completo ───── */

@@ -19,11 +19,19 @@ export function useQuest() {
     window.addEventListener('vivalo:pausa', on); window.addEventListener('vivalo:casa', on);
     return () => { window.removeEventListener('vivalo:pausa', on); window.removeEventListener('vivalo:casa', on); };
   }, []);
-  return useMemo(() => ({
-    mine: me ? questFor(rows, me.id, pz, qz) : null,
-    theirs: partner && !partner.pending ? questFor(rows, partner.id, 0) : null,
-  }), [me, partner, rows, pz, qz]);
+  return useMemo(() => {
+    // vários componentes usam isto ao mesmo tempo: calcula uma vez por mudança de dados
+    const key = [rows, me?.id, partner?.id, partner?.pending, pz, qz];
+    if (questCache && questCache.key.every((v, i) => v === key[i])) return questCache.val;
+    const val = {
+      mine: me ? questFor(rows, me.id, pz, qz) : null,
+      theirs: partner && !partner.pending ? questFor(rows, partner.id, 0) : null,
+    };
+    questCache = { key, val };
+    return val;
+  }, [me, partner, rows, pz, qz]);
 }
+let questCache: { key: unknown[]; val: { mine: Quest | null; theirs: Quest | null } } | null = null;
 
 /* Comemora quando sobe de fase ou ganha medalha (montado no AppShell). */
 export function QuestHost() {

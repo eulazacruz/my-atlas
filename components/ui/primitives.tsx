@@ -9,12 +9,14 @@ import { cn, initials } from '@/lib/utils';
 
 /* ───────── Superfícies ───────── */
 export function Glass({ className, children, onClick }: { className?: string; children: ReactNode; onClick?: () => void }) {
-  const Comp = onClick ? motion.button : motion.div;
-  return (
-    <Comp onClick={onClick} whileTap={onClick ? { scale: 0.98 } : undefined} className={cn('glass block w-full text-left', className)}>
-      {children}
-    </Comp>
-  );
+  // toque com CSS (antes era framer-motion em cada cartão, o que pesava em telas cheias)
+  if (onClick)
+    return (
+      <button type="button" onClick={onClick} className={cn('glass block w-full text-left transition-transform duration-150 active:scale-[0.98]', className)}>
+        {children}
+      </button>
+    );
+  return <div className={cn('glass block w-full text-left', className)}>{children}</div>;
 }
 
 export function Section({ title, action, children, className }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
@@ -54,9 +56,9 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
 /* ───────── Botões ───────── */
 export function IconButton({ label, onClick, children, className }: { label: string; onClick: () => void; children: ReactNode; className?: string }) {
   return (
-    <motion.button whileTap={{ scale: 0.88 }} aria-label={label} title={label} onClick={onClick} className={cn('glass grid h-10 w-10 place-items-center !rounded-full', className)}>
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={cn('glass grid h-10 w-10 place-items-center !rounded-full transition-transform duration-150 active:scale-[0.88]', className)}>
       {children}
-    </motion.button>
+    </button>
   );
 }
 
@@ -66,13 +68,12 @@ export function Button({
   children: ReactNode; onClick?: () => void; variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; className?: string; disabled?: boolean; type?: 'button' | 'submit';
 }) {
   return (
-    <motion.button
+    <button
       type={type}
-      whileTap={{ scale: 0.96 }}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition-colors disabled:opacity-35',
+        'inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition-[color,background-color,transform] duration-150 active:scale-[0.96] disabled:opacity-35 disabled:active:scale-100',
         variant === 'primary' && 'bg-black text-white dark:bg-white dark:text-black',
         variant === 'secondary' && 'bg-black/[0.06] dark:bg-white/[0.08]',
         variant === 'ghost' && 'muted',
@@ -81,43 +82,42 @@ export function Button({
       )}
     >
       {children}
-    </motion.button>
+    </button>
   );
 }
 
 export function Chip({ active, onClick, children, className }: { active?: boolean; onClick?: () => void; children: ReactNode; className?: string }) {
   return (
-    <motion.button
-      whileTap={{ scale: 0.94 }}
+    <button
+      type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors',
+        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.94]',
         active ? 'bg-black text-white dark:bg-white dark:text-black' : 'bg-black/[0.05] text-black/70 dark:bg-white/[0.07] dark:text-white/75',
         className,
       )}
     >
       {children}
-    </motion.button>
+    </button>
   );
 }
 
 export function CheckCircle({ checked, onClick, size = 24 }: { checked: boolean; onClick?: () => void; size?: number }) {
   return (
-    <motion.button
-      whileTap={{ scale: 0.85 }}
+    <button
       onClick={(e) => {
         e.stopPropagation();
         onClick?.();
       }}
       aria-pressed={checked}
       className={cn(
-        'grid shrink-0 place-items-center rounded-full transition-colors',
+        'grid shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-[0.85]',
         checked ? 'bg-black text-white dark:bg-white dark:text-black' : 'ring-[1.5px] ring-inset ring-black/25 dark:ring-white/30',
       )}
       style={{ width: size, height: size }}
     >
       {checked && <Check size={size * 0.6} strokeWidth={3} />}
-    </motion.button>
+    </button>
   );
 }
 

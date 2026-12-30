@@ -166,8 +166,13 @@ export async function notifyNow(title: string, body: string) {
 
 export interface Scheduled { id: number; title: string; body: string; at: Date }
 /** Reagenda todos os lembretes locais (água, eventos, ciclo, sono…). */
+let lastScheduleSig = '';
 export async function scheduleLocal(list: Scheduled[]) {
   if (!isNative()) return;
+  // só reagenda quando a lista realmente muda (antes: a cada pequena mudança de dados)
+  const sig = list.filter((n) => n.at.getTime() > Date.now() + 5000).sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, 60).map((n) => `${n.id}|${n.at.getTime()}|${n.title}|${n.body}`).join('\n');
+  if (sig === lastScheduleSig) return;
+  lastScheduleSig = sig;
   const { LocalNotifications } = await import('@capacitor/local-notifications');
   const pending = await LocalNotifications.getPending();
   const ours = pending.notifications.filter((n) => n.id < 900000);

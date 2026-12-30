@@ -138,9 +138,10 @@ export function AppShell() {
       <main className="mx-auto max-w-2xl px-4 pb-36 [zoom:var(--ts,1)] wide:max-w-[1280px] wide:pb-10 wide:pl-[112px] wide:pr-6">
         <motion.div
           key={view + (view === 'col' || view === 'tool' ? param ?? '' : '')}
-          initial={TAB_VIEWS.includes(view) ? { opacity: 0, scale: 0.985 } : { opacity: 0, x: 42, scale: 0.99 }}
-          animate={{ opacity: 1, x: 0, scale: 1 }}
-          transition={TAB_VIEWS.includes(view) ? { duration: 0.2, ease: 'easeOut' } : { type: 'spring', stiffness: 420, damping: 38, mass: 0.8 }}
+          // só opacidade/deslocamento (camada composta): escala na tela inteira pesava em telas grandes (tablet)
+          initial={TAB_VIEWS.includes(view) ? { opacity: 0 } : { opacity: 0, x: 42 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={TAB_VIEWS.includes(view) ? { duration: 0.16, ease: 'easeOut' } : { type: 'spring', stiffness: 420, damping: 38, mass: 0.8 }}
         >
           <Screen />
         </motion.div>

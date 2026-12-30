@@ -337,7 +337,7 @@ export function NativeEffects() {
 
   useEffect(() => {
     if (status !== 'ready') return;
-    const t = window.setTimeout(() => scheduleLocal(schedule).catch(console.warn), 1500);
+    const t = window.setTimeout(() => scheduleLocal(schedule).catch(console.warn), 3000);
     return () => window.clearTimeout(t);
   }, [schedule, status]);
 

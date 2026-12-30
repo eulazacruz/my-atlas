@@ -1,7 +1,7 @@
 'use client';
 /* Sincronização completa com o Google Agenda (ida e volta) pela agenda compartilhada "Vivalo". */
 import { RefreshCw as CalendarSync } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useIsland } from '@/components/island/IslandProvider';
 import { useAtlas } from '@/components/providers/AtlasProvider';
 import { Button, Glass, Section } from '@/components/ui/primitives';
@@ -43,7 +43,9 @@ function useMembers() {
 export function GSyncHost() {
   const { state, mode, rows, me } = useAtlas();
   const connected = useRef(false);
-  const sig = state ? `${rows('events').map((e) => `${e.id}${e.title}${e.startsAt}${e.endsAt}${e.allDay}${e.location}`).join('|')}#${rows('tasks').filter((t) => t.dueDate).map((t) => `${t.id}${t.title}${t.dueDate}${t.dueTime}${t.done}`).join('|')}` : '';
+  const evs = state?.db.events; const tks = state?.db.tasks;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sig = useMemo(() => (state ? `${rows('events').map((e) => `${e.id}${e.title}${e.startsAt}${e.endsAt}${e.allDay}${e.location}`).join('|')}#${rows('tasks').filter((t) => t.dueDate).map((t) => `${t.id}${t.title}${t.dueDate}${t.dueTime}${t.done}`).join('|')}` : ''), [evs, tks]);
   useEffect(() => {
     if (!state || mode === 'demo' || !me) return;
     const sb = getSupabase();

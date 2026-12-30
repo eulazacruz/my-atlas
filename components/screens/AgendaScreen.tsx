@@ -1,9 +1,8 @@
 'use client';
 import { useSticky } from '@/lib/sticky';
 
-import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarDays, CheckSquare, ChevronDown, MapPin, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useAtlas } from '@/components/providers/AtlasProvider';
 import { useUI } from '@/components/providers/UIProvider';
 import { useCycle } from '@/components/shell/useCycle';
@@ -207,13 +206,15 @@ function AgendaView() {
   );
 }
 
-function TaskRow({ t }: { t: Task }) {
+const PAGE = 30; // tarefas por grupo antes do "Mostrar mais"
+
+const TaskRow = memo(function TaskRow({ t }: { t: Task }) {
   const { patch, me, rows } = useAtlas();
   const { openSheet } = useUI();
   const assignee = rows('profiles').find((p) => p.id === t.assignee);
   const overdue = !t.done && t.dueDate && t.dueDate < ymd();
   return (
-    <motion.div layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, height: 0 }} className="flex items-center gap-3 border-b px-4 py-3 last:border-0 hairline">
+    <div className="fade-in flex items-center gap-3 border-b px-4 py-3 last:border-0 hairline">
       <CheckCircle checked={t.done} onClick={() => { if (!t.done && me && (t.needsProof || (t.createdBy !== me.id && t.assignee === me.id))) { window.dispatchEvent(new CustomEvent('atlas:task-proof', { detail: t.id })); return; } patch('tasks', t.id, { done: !t.done, doneAt: t.done ? null : new Date().toISOString(), doneBy: t.done ? null : me?.id }); }} />
       <button onClick={() => openSheet('task', { task: t })} className="min-w-0 flex-1 text-left">
         <p className={cn('truncate text-[15px]', t.done && 'line-through muted')}>
@@ -227,15 +228,16 @@ function TaskRow({ t }: { t: Task }) {
         </p>
       </button>
       {assignee ? <Avatar profile={assignee} size={24} /> : <span className="text-[11px] font-medium muted">Nós</span>}
-    </motion.div>
+    </div>
   );
-}
+});
 
 function TasksView() {
   const { rows, me, partner, save } = useAtlas();
   const [filter, setFilter] = useState<'all' | 'me' | 'partner' | 'us'>('all');
   const [title, setTitle] = useState('');
   const [showDone, setShowDone] = useState(false);
+  const [limits, setLimits] = useState<Record<string, number>>({});
   const today = ymd();
 
   const all = rows('tasks').filter((t) =>
@@ -274,11 +276,14 @@ function TasksView() {
       {groups.map((g) => (
         <Section key={g.title} title={`${g.title} · ${g.items.length}`}>
           <div className="glass overflow-hidden">
-            <AnimatePresence initial={false}>
-              {g.items.map((t) => (
-                <TaskRow key={t.id} t={t} />
-              ))}
-            </AnimatePresence>
+            {g.items.slice(0, limits[g.title] ?? PAGE).map((t) => (
+              <TaskRow key={t.id} t={t} />
+            ))}
+            {g.items.length > (limits[g.title] ?? PAGE) && (
+              <button onClick={() => setLimits((l) => ({ ...l, [g.title]: (l[g.title] ?? PAGE) + PAGE }))} className="w-full border-t px-4 py-3 text-[13.5px] font-semibold muted hairline">
+                Mostrar mais ({g.items.length - (limits[g.title] ?? PAGE)})
+              </button>
+            )}
           </div>
         </Section>
       ))}

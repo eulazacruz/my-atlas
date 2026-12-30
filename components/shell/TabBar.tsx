@@ -27,6 +27,7 @@ export function TabBar() {
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   const moved = useRef(false);
   const [drag, setDrag] = useState<{ pos: number; idx: number; size: number } | null>(null);
+  const activeIdx = items.findIndex((it) => it.id === tab);
 
   const measure = (cx: number, cy: number) => {
     const b = box.current?.getBoundingClientRect();
@@ -86,6 +87,16 @@ export function TabBar() {
             style={wide ? { top: drag.pos, left: 6, width: 70, height: drag.size } : { left: drag.pos, top: 6, width: drag.size, height: 52 }}
           />
         )}
+        {/* bolha da aba ativa: desliza só com transform (CSS), sem medir a tela na troca de aba */}
+        {!drag && activeIdx >= 0 && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute z-10 rounded-[24px] bg-black/[0.07] transition-transform duration-[380ms] ease-[cubic-bezier(0.32,1.25,0.5,1)] dark:bg-white/[0.12]"
+            style={wide
+              ? { left: 6, top: 8, width: 70, height: 62, transform: `translateY(${activeIdx * 66}px)` }
+              : { left: 6, top: 6, height: 52, width: `calc((100% - 12px) / ${items.length})`, transform: `translateX(${activeIdx * 100}%)` }}
+          />
+        )}
         {items.map(({ id, label, icon: Icon }, i) => {
           const active = drag ? drag.idx === i : tab === id;
           return (
@@ -100,9 +111,6 @@ export function TabBar() {
               className={cn('relative z-20 flex h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[24px] text-[10.5px] font-semibold transition-transform wide:h-[62px] wide:w-[70px] wide:flex-none', active ? '' : 'muted', drag && drag.idx === i && 'scale-110')}
               aria-current={tab === id ? 'page' : undefined}
             >
-              {!drag && tab === id && (
-                <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-[24px] bg-black/[0.07] dark:bg-white/[0.12]" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
-              )}
               <Icon size={21} strokeWidth={active ? 2.3 : 1.8} className="relative" />
               <span className="relative">{label}</span>
             </button>

@@ -40,10 +40,10 @@ import { useWide } from '@/lib/useWide';
 
 function QuickAction({ icon: Icon, label, onClick }: { icon: typeof Plus; label: string; onClick: () => void }) {
   return (
-    <motion.button whileTap={{ scale: 0.92 }} onClick={onClick} className="glass flex w-[76px] shrink-0 flex-col items-center gap-1.5 !rounded-[22px] py-3">
+    <button type="button" onClick={onClick} className="glass flex w-[76px] shrink-0 flex-col items-center gap-1.5 !rounded-[22px] py-3 transition-transform duration-150 active:scale-[0.92]">
       <Icon size={20} strokeWidth={1.9} />
       <span className="text-[11px] font-medium">{label}</span>
-    </motion.button>
+    </button>
   );
 }
 
@@ -78,6 +78,13 @@ export function HomeScreen() {
   const cycle = useCycle();
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) { const id = w.requestIdleCallback(() => setFull(true), { timeout: 350 }); return () => w.cancelIdleCallback?.(id); }
+    const t = window.setTimeout(() => setFull(true), 120);
+    return () => window.clearTimeout(t);
+  }, []);
   useEffect(() => setMounted(true), []);
   if (!me || !partner || !couple) return null;
 
@@ -393,7 +400,9 @@ export function HomeScreen() {
       <SeasonBanner />
 
       {(() => {
-        const ids = layout.order.filter((id) => !layout.hidden.includes(id) && homeAllowed(id, mods));
+        const allIds = layout.order.filter((id) => !layout.hidden.includes(id) && homeAllowed(id, mods));
+        // primeiro os blocos do topo; o resto entra logo depois, sem travar a troca de aba
+        const ids = full ? allIds : allIds.slice(0, wide ? 6 : 4);
         if (!wide) return ids.map((id) => <div key={id}>{blocks[id]}</div>);
         // tela larga: duas colunas independentes, cada uma empilhando seus blocos sem buracos
         return (

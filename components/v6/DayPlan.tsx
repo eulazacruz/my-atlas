@@ -139,8 +139,8 @@ function DaySheet({ onClose }: { onClose: () => void }) {
             <p className="text-[26px] font-bold leading-tight tracking-tight">Seu dia</p>
             <p className="text-[13px] muted">{st.done >= st.total ? 'Tudo registrado. Orgulho! 🎉' : `${st.done} de ${st.total} feitos · faça o que der agora, o resto fica para depois`}</p>
           </div>
-          <button onClick={() => setCfgOpen(!cfgOpen)} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08]" aria-label="Escolher itens"><Settings2 size={17} /></button>
-          <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08]" aria-label="Fechar"><X size={17} /></button>
+          <button onClick={() => setCfgOpen(!cfgOpen)} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08] vv-chip" aria-label="Escolher itens"><Settings2 size={17} /></button>
+          <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08] vv-chip" aria-label="Fechar"><X size={17} /></button>
         </div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]"><motion.div className="h-full rounded-full bg-emerald-500" animate={{ width: `${(st.done / Math.max(1, st.total)) * 100}%` }} /></div>
         {cfgOpen ? <DayConfig onDone={() => setCfgOpen(false)} /> : (

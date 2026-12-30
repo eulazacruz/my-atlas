@@ -34,10 +34,10 @@ export function MonthCalendar({
           {MONTHS[month.getMonth()]} <span className="muted">{month.getFullYear()}</span>
         </p>
         <div className="flex gap-1">
-          <button aria-label="Mês anterior" onClick={() => onMonth(addMonths(first, -1))} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]">
+          <button aria-label="Mês anterior" onClick={() => onMonth(addMonths(first, -1))} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07] vv-chip">
             <ChevronLeft size={16} />
           </button>
-          <button aria-label="Próximo mês" onClick={() => onMonth(addMonths(first, 1))} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]">
+          <button aria-label="Próximo mês" onClick={() => onMonth(addMonths(first, 1))} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07] vv-chip">
             <ChevronRight size={16} />
           </button>
         </div>

@@ -170,7 +170,7 @@ function RuleEditor({ rule, onSave, onDelete, onClose, onLabels }: { rule: Rule;
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[100] flex items-end justify-center bg-black/45 sm:items-center" onClick={onClose}>
       <motion.div initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }} onClick={(e) => e.stopPropagation()} className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] bg-[var(--bg,white)] p-5 sm:rounded-[28px]">
-        <div className="flex items-center gap-2"><input value={r.name} onChange={(e) => set({ name: e.target.value })} className="min-w-0 flex-1 bg-transparent text-[22px] font-bold outline-none" /><button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08]" aria-label="Fechar"><X size={16} /></button></div>
+        <div className="flex items-center gap-2"><input value={r.name} onChange={(e) => set({ name: e.target.value })} className="min-w-0 flex-1 bg-transparent text-[22px] font-bold outline-none" /><button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08] vv-chip" aria-label="Fechar"><X size={16} /></button></div>
 
         <p className="mt-3 text-[12px] font-bold uppercase tracking-wider opacity-55">Quando</p>
         <div className="mt-1.5 flex gap-1">{DAYS.map((d, i) => <button key={i} onClick={() => set({ days: r.days.includes(i) ? r.days.filter((x) => x !== i) : [...r.days, i].sort() })} className={cn('h-9 flex-1 rounded-full text-[13px] font-bold', r.days.includes(i) ? 'bg-emerald-500 text-white' : 'bg-black/[0.05] dark:bg-white/[0.08]')}>{d}</button>)}</div>

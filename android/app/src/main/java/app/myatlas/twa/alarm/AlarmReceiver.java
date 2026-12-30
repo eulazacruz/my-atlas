@@ -48,8 +48,8 @@ public class AlarmReceiver extends BroadcastReceiver {
 
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_atlas)
-            .setContentTitle(cfg.optString("title", "⏰ Hora de acordar"))
-            .setContentText(cfg.optString("text", "Toque para cumprir a missão e desligar"))
+            .setContentTitle(app.myatlas.twa.Icons.strip(cfg.optString("title", "Hora de acordar")))
+            .setContentText(app.myatlas.twa.Icons.strip(cfg.optString("text", "Toque para cumprir a missão e desligar")))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)

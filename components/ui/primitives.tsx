@@ -204,7 +204,7 @@ export function Progress({ value, className, color }: { value: number; className
 export function Empty({ icon, title, hint, action }: { icon: ReactNode; title: string; hint?: string; action?: ReactNode }) {
   return (
     <div className="glass flex flex-col items-center px-6 py-9 text-center">
-      <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-black/[0.05] dark:bg-white/[0.07]">{icon}</div>
+      <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-black/[0.05] dark:bg-white/[0.07] vv-chip">{icon}</div>
       <p className="font-semibold">{title}</p>
       {hint && <p className="mt-1 max-w-xs text-[13px] muted">{hint}</p>}
       {action && <div className="mt-4">{action}</div>}

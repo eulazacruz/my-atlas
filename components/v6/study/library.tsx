@@ -147,7 +147,7 @@ function LexSheet({ w, onClose }: { w: IlWord | null; onClose: () => void }) {
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1"><p className="text-[30px] leading-tight" style={{ fontFamily: 'serif' }}>{e?.l ?? w[0]}</p><p className="text-[14px] italic opacity-70">{e?.t ?? w[1]}{e?.p ? ` · ${e.p}` : ''}</p></div>
               <span className="rounded-full bg-black/[0.06] px-2.5 py-1 text-[12px] font-bold dark:bg-white/[0.08]">{w[2]}</span>
-              <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08]" aria-label="Fechar"><X size={16} /></button>
+              <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08] vv-chip" aria-label="Fechar"><X size={16} /></button>
             </div>
             <p className="mt-2 text-[13px]"><b>Neste versículo:</b> “{w[3]}” {w[4] && <span className="opacity-60">· {w[4]}</span>}</p>
             {e === undefined ? <Loading /> : e === null ? <p className="mt-3 text-[13px] opacity-60">Sem verbete no léxico para este número.</p> : (
@@ -280,7 +280,7 @@ export function LibraryManager({ onClose }: { onClose: () => void }) {
   return createPortal(
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-[110] flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
       <motion.div initial={{ y: 40 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()} className="max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-[var(--bg,white)] p-5 sm:rounded-3xl">
-        <div className="flex items-center"><p className="flex-1 text-[22px] font-bold tracking-tight">📚 Biblioteca</p><button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08]" aria-label="Fechar"><X size={16} /></button></div>
+        <div className="flex items-center"><p className="flex-1 text-[22px] font-bold tracking-tight">📚 Biblioteca</p><button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08] vv-chip" aria-label="Fechar"><X size={16} /></button></div>
         <p className="mt-1 text-[13px] opacity-70">Tudo abre sozinho quando você usa, com internet. Baixe aqui para estudar sem internet (no culto, na viagem).</p>
         <div className="mt-3 space-y-1.5">
           {packs.map((p) => (

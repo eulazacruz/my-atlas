@@ -49,7 +49,7 @@ public class DetoxService extends Service {
         PendingIntent pi = PendingIntent.getActivity(this, 991, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new NotificationCompat.Builder(this, CH)
                 .setSmallIcon(getResources().getIdentifier("ic_stat_atlas", "drawable", getPackageName()))
-                .setContentTitle("Detox digital ligado 🌿")
+                .setContentTitle("Detox digital ligado")
                 .setContentText("Os apps escolhidos ficam bloqueados nos horários definidos.")
                 .setOngoing(true).setPriority(NotificationCompat.PRIORITY_MIN).setContentIntent(pi).build();
         try {

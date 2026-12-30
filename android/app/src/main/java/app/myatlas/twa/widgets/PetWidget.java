@@ -16,8 +16,9 @@ public class PetWidget extends BaseWidget {
         RemoteViews v = views(c, R.layout.w_pet, "open/pet");
         JSONObject p = obj(d, "pet");
         String pose = str(p, "pose", "alert");
-        String emoji = "sleeping".equals(pose) ? "😴" : "playing".equals(pose) ? "🪢" : "happy".equals(pose) ? "🥰" : "🐶";
-        v.setTextViewText(R.id.emoji, emoji);
+        String icon = "sleeping".equals(pose) ? "faceSleepy" : "playing".equals(pose) ? "knot" : "happy".equals(pose) ? "faceLove" : "dog";
+        int res = app.myatlas.twa.Icons.id(c, icon);
+        if (res != 0) v.setImageViewResource(R.id.emoji, res);
         v.setTextViewText(R.id.title, "Atlas · nível " + p.optInt("level", 1));
         v.setTextViewText(R.id.big, str(p, "label", "Atlas"));
         v.setProgressBar(R.id.happy, 100, clamp(p.optInt("happiness", 50)), false);

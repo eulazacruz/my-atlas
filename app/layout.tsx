@@ -40,6 +40,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        <link rel="preload" href="/fonts/vivalo-icons.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: LITE }} />
         <script dangerouslySetInnerHTML={{ __html: NATIVE_RETURN }} />
       </head>

@@ -17,8 +17,9 @@ public class DateWidget extends BaseWidget {
         JSONObject dt = d.optJSONObject("date");
         if (dt == null) return v;
         int days = dt.optInt("days", 0);
-        v.setTextViewText(R.id.emoji, str(dt, "emoji", "⭐"));
-        v.setTextViewText(R.id.big, days == 0 ? "Hoje! 🎉" : days == 1 ? "Amanhã" : days + " dias");
+        int res = app.myatlas.twa.Icons.id(c, str(dt, "icon", "star"));
+        v.setImageViewResource(R.id.emoji, res != 0 ? res : R.drawable.vv_star);
+        v.setTextViewText(R.id.big, days == 0 ? "Hoje!" : days == 1 ? "Amanhã" : days + " dias");
         v.setTextViewText(R.id.sub, str(dt, "title", ""));
         return v;
     }

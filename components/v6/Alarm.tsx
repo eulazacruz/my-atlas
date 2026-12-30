@@ -350,7 +350,7 @@ function SoundPicker() {
           <div className="max-h-[320px] overflow-y-auto border-t border-black/5 pt-1 dark:border-white/10">
             {[{ title: 'Padrão do celular', uri: '' }, ...list].map((s) => (
               <div key={s.uri || 'def'} className="flex items-center gap-2 px-2.5 py-1.5">
-                <button onClick={() => play(s.uri)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-black/[0.05] text-[13px] dark:bg-white/[0.08]">{playing === s.uri ? '■' : '▶'}</button>
+                <button onClick={() => play(s.uri)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-black/[0.05] text-[13px] dark:bg-white/[0.08] vv-chip">{playing === s.uri ? '■' : '▶'}</button>
                 <button onClick={() => choose(s)} className={cn('flex-1 truncate py-2 text-left text-[14.5px]', (cur.uri ?? '') === s.uri && 'font-bold')}>{s.title}{(cur.uri ?? '') === s.uri ? ' ✓' : ''}</button>
               </div>
             ))}

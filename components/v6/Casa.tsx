@@ -26,8 +26,8 @@ async function gasReminders() {
     const now = Date.now();
     await LocalNotifications.schedule({
       notifications: [
-        { id: 950001, title: '🔥 Conferir o gás', body: 'Já faz 1 hora da troca. Sente algum cheiro? Passe espuma de sabão na mangueira e no regulador.', schedule: { at: new Date(now + 60 * 60_000), allowWhileIdle: true }, smallIcon: 'ic_stat_atlas' },
-        { id: 950002, title: '🔥 Gás: última conferida do dia', body: 'Antes de dormir, confira se não há cheiro de gás e se o fogão está desligado.', schedule: { at: new Date(now + 5 * 3600_000), allowWhileIdle: true }, smallIcon: 'ic_stat_atlas' },
+        { id: 950001, title: 'Conferir o gás', body: 'Já faz 1 hora da troca. Sente algum cheiro? Passe espuma de sabão na mangueira e no regulador.', schedule: { at: new Date(now + 60 * 60_000), allowWhileIdle: true }, smallIcon: 'ic_stat_atlas' },
+        { id: 950002, title: 'Gás: última conferida do dia', body: 'Antes de dormir, confira se não há cheiro de gás e se o fogão está desligado.', schedule: { at: new Date(now + 5 * 3600_000), allowWhileIdle: true }, smallIcon: 'ic_stat_atlas' },
       ],
     });
     return true;

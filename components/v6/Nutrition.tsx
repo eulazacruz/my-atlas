@@ -127,7 +127,7 @@ function MealCard({ e, mine }: { e: Entry; mine: boolean }) {
   const t = totals([e]);
   return (
     <Glass className="flex gap-3 p-3.5">
-      {e.data?.photo ? <Photo path={e.data.photo} className="h-16 w-16 shrink-0 rounded-2xl" /> : <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-black/[0.04] text-[26px] dark:bg-white/[0.06]">{['☕', '🍛', '🍎', '🍲', '🌙'][e.data?.meal ?? 1]}</span>}
+      {e.data?.photo ? <Photo path={e.data.photo} className="h-16 w-16 shrink-0 rounded-2xl" /> : <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-black/[0.04] text-[26px] dark:bg-white/[0.06] vv-chip">{['☕', '🍛', '🍎', '🍲', '🌙'][e.data?.meal ?? 1]}</span>}
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between"><p className="text-[14.5px] font-semibold">{MEALS[e.data?.meal ?? 1]}</p><p className="text-[13px] font-bold tabular-nums">{t.kcal} kcal</p></div>
         <p className="line-clamp-2 text-[12.5px] muted">{(e.data?.items ?? []).map((i: Item) => `${i.name.split(',')[0]} ${i.g}g`).join(' · ') || e.title}</p>

@@ -198,7 +198,7 @@ export function WorryTool() {
   useEffect(() => {
     const [h, m] = at.split(':').map(Number);
     const d = new Date(); d.setHours(h, m, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1);
-    cancelNotif(905001).then(() => notifyAt(905001, 'Hora da preocupação 🅿️', `${parked.length} preocupação(ões) estacionada(s). 15 minutos para olhar com calma.`, d));
+    cancelNotif(905001).then(() => notifyAt(905001, 'Hora da preocupação', `${parked.length} preocupação(ões) estacionada(s). 15 minutos para olhar com calma.`, d));
   }, [at, parked.length]);
   return (
     <>

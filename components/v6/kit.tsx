@@ -32,7 +32,7 @@ export function ToolGrid({ ids: all, cols = 3, badges }: { ids: string[]; cols?:
             style={{ animationDelay: `${Math.min(i * 25, 300)}ms` }}
             className="rise-in glass relative flex flex-col items-start gap-2 !rounded-[22px] p-3 text-left transition-transform duration-150 active:scale-[0.94]"
           >
-            <span className="grid h-10 w-10 place-items-center rounded-[14px] bg-black/[0.05] text-[21px] dark:bg-white/[0.07]">{m.emoji}</span>
+            <span className="grid h-10 w-10 place-items-center rounded-[14px] bg-black/[0.05] text-[21px] dark:bg-white/[0.07] vv-chip">{m.emoji}</span>
             <span className="text-[13px] font-semibold leading-tight">{m.title}</span>
             {b !== undefined && b !== '' && b !== 0 && (
               <span className="absolute right-2.5 top-2.5 grid min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold text-white" style={{ background: EMERALD }}>{b}</span>
@@ -52,7 +52,7 @@ export function ToolRow({ id, sub }: { id: string; sub?: string }) {
   if (!toolAllowed(id, mods)) return null;
   return (
     <button type="button" onClick={() => navigate('tool', id)} className="glass flex w-full items-center gap-3 p-3.5 text-left transition-transform duration-150 active:scale-[0.98]">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07]">{m.emoji}</span>
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07] vv-chip">{m.emoji}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold">{m.title}</span>
         <span className="block truncate text-[12.5px] muted">{sub ?? m.hint}</span>

@@ -137,7 +137,7 @@ export function CheckinScreen() {
           <motion.div key="wait" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
             <Section>
               <Glass className="flex flex-col items-center p-6 text-center">
-                <span className="grid h-14 w-14 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]"><Lock size={22} /></span>
+                <span className="grid h-14 w-14 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07] vv-chip"><Lock size={22} /></span>
                 <p className="mt-4 text-[17px] font-semibold">Seu check-in foi enviado ✓</p>
                 <p className="mt-1 max-w-[280px] text-[13px] muted">As respostas aparecem quando {pName} fizer o check-in dela.</p>
                 <div className="mt-5 flex w-full gap-2">

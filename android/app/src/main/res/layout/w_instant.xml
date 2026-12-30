@@ -6,7 +6,7 @@
         <TextView android:id="@+id/caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#DDFFFFFF" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" />
     </LinearLayout>
     <LinearLayout android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="16dp">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="📸" android:textSize="30sp" />
+        <ImageView android:layout_width="32dp" android:layout_height="32dp" android:src="@drawable/vv_camera" android:tint="@color/w_text" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nenhum instante novo" android:textColor="@color/w_text" android:textSize="14sp" android:textStyle="bold" android:layout_marginTop="6dp" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Toque para mandar um" android:textColor="@color/w_muted" android:textSize="12sp" />
     </LinearLayout>

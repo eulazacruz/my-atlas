@@ -67,7 +67,7 @@ function eventBody(e: Row) {
   };
 }
 function taskBody(t: Row) {
-  const summary = `${t.done ? '✔️' : '✅'} ${t.title}`;
+  const summary = `${t.done ? '✓' : '○'} ${t.title}`;
   let start: Row, end: Row;
   if (t.due_time && /^\d{2}:\d{2}$/.test(t.due_time)) {
     const s = `${t.due_date}T${t.due_time}:00-03:00`;
@@ -148,7 +148,7 @@ async function syncCouple(coupleId: string) {
           if (link.kind === 'event') await sb.from('events').update(fromGoogleEvent(it)).eq('id', link.row_id);
           else {
             const f = fromGoogleEvent(it);
-            const title = (it.summary ?? '').replace(/^(✅|✔️)\s*/, '');
+            const title = (it.summary ?? '').replace(/^(✅|✔️|✓|○)\s*/, '');
             const upd: Row = { title, due_date: f.all_day ? it.start.date : localDate(f.starts_at) };
             if (!f.all_day) upd.due_time = new Date(new Date(f.starts_at).getTime() - 3 * 3600e3).toISOString().slice(11, 16);
             await sb.from('tasks').update(upd).eq('id', link.row_id);

@@ -159,7 +159,7 @@ function List({ items, empty, onOpen, who }: { items: Entry[]; empty: { e: strin
         return (
           <motion.button key={e.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.3) }} whileTap={{ scale: 0.98 }} onClick={() => onOpen(e.id)} className="glass block w-full p-4 text-left">
             <div className="flex items-start gap-3">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07]">{c.emoji}</span>
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07] vv-chip">{c.emoji}</span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2"><p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{e.title}</p><StatusChip st={e.data.status} /></div>
                 <p className="mt-0.5 truncate text-[12.5px] muted">{c.label} · {who === 'Você' ? 'você abriu' : `${who} abriu`} {ago(e.data.openedAt)}</p>
@@ -264,7 +264,7 @@ function Detail({ e }: { e: Entry }) {
     <div>
       <Glass className="p-5">
         <div className="flex items-center gap-3">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-black/[0.05] text-[26px] dark:bg-white/[0.07]">{c.emoji}</span>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-black/[0.05] text-[26px] dark:bg-white/[0.07] vv-chip">{c.emoji}</span>
           <div className="min-w-0 flex-1"><p className="text-[12px] font-semibold uppercase tracking-wider muted">{c.label} · {SEVERITY.find((s) => s.id === d.severity)?.label}</p><p className="text-[18px] font-bold leading-tight tracking-tight">{e.title}</p></div>
         </div>
         <div className="mt-3"><StatusChip st={d.status} /></div>

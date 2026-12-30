@@ -91,7 +91,7 @@ function PlayVoice({ scene, onExit }: { scene: VoiceScene; onExit: () => void })
       <Head emoji={scene.emoji} title={scene.title} hint={scene.ctx} />
       <p className="mb-2 text-[12.5px] font-semibold muted">Fala {i + 1} de {scene.turns.length}</p>
       <div className="flex items-start gap-2">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-black/[0.06] text-[18px] dark:bg-white/[0.08]">🗣️</div>
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-black/[0.06] text-[18px] dark:bg-white/[0.08] vv-chip">🗣️</div>
         <div className="flex-1 rounded-[20px] rounded-tl-md bg-black/[0.06] px-4 py-3 dark:bg-white/[0.08]"><p className="text-[11.5px] font-bold muted">{scene.who}</p><p className="text-[16px] font-medium leading-snug">{turn.say}</p></div>
         <button onClick={say} className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]', talking && 'text-emerald-500')} aria-label="Ouvir de novo"><Volume2 size={17} /></button>
       </div>

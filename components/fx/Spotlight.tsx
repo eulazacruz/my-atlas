@@ -145,7 +145,7 @@ export function QuickAdd() {
               <div className="grid grid-cols-4 gap-2">
                 {items.map((it, k) => (
                   <motion.button key={it.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: k * 0.015 }} onClick={() => { setOpen(false); it.run(); }} className="flex flex-col items-center gap-1.5 rounded-2xl py-3 hover:bg-black/5 dark:hover:bg-white/5">
-                    <span className="grid h-12 w-12 place-items-center rounded-2xl bg-black/[0.05] dark:bg-white/[0.08]"><it.icon size={20} /></span>
+                    <span className="grid h-12 w-12 place-items-center rounded-2xl bg-black/[0.05] dark:bg-white/[0.08] vv-chip"><it.icon size={20} /></span>
                     <span className={cn('text-[11.5px] font-medium')}>{it.label}</span>
                   </motion.button>
                 ))}

@@ -157,7 +157,7 @@ export function SermonPane({ r, openRef, incoming, clearIncoming }: { r: Ref; op
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 px-2 py-1.5">
-        <button onClick={() => setId(null)} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]" aria-label="Voltar"><ChevronLeft size={16} /></button>
+        <button onClick={() => setId(null)} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07] vv-chip" aria-label="Voltar"><ChevronLeft size={16} /></button>
         <input value={cur.title} onChange={(e) => put('sermon', { title: e.target.value }, cur)} className="min-w-0 flex-1 bg-transparent text-[16px] font-bold outline-none" />
         <button onClick={() => setPulpit(true)} className="flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-1.5 text-[13px] font-bold text-white"><Mic size={14} /> Púlpito</button>
       </div>

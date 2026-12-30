@@ -1,5 +1,6 @@
 /* Ponte com o Android (Capacitor). No navegador tudo vira no-op. */
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { stripEmoji, iconForEmoji } from './icons/emoji';
 
 let nativeCached: boolean | null = null;
 export const isNative = () => {
@@ -128,9 +129,23 @@ export async function getCutout(): Promise<Cutout | null> {
 
 /** Envia um retrato dos dados para os widgets da tela inicial. */
 let lastWidgetPayload = '';
+/** Widgets usam a fonte do sistema: emojis viram nome de ícone Vivalo (campo `icon`) ou somem do texto. */
+function widgetSafe(v: unknown, key = ''): unknown {
+  if (typeof v === 'string') return key === 'emoji' ? v : stripEmoji(v);
+  if (Array.isArray(v)) return v.map((x) => widgetSafe(x));
+  if (v && typeof v === 'object') {
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (k === 'emoji' && typeof x === 'string') { o.icon = iconForEmoji(x) ?? 'star'; continue; }
+      o[k] = widgetSafe(x, k);
+    }
+    return o;
+  }
+  return v;
+}
 export async function pushWidgetData(data: unknown) {
   if (!isNative()) return;
-  const json = JSON.stringify(data);
+  const json = JSON.stringify(widgetSafe(data));
   if (json === lastWidgetPayload) return;
   lastWidgetPayload = json;
   try {
@@ -158,12 +173,12 @@ let notifSeq = 1000;
 export async function notifyNow(title: string, body: string) {
   if (!isNative()) {
     try {
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') new Notification(title, { body, icon: '/icons/icon-192.png' });
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') new Notification(stripEmoji(title), { body: stripEmoji(body), icon: '/icons/icon-192.png' });
     } catch { /* noop */ }
     return;
   }
   const { LocalNotifications } = await import('@capacitor/local-notifications');
-  await LocalNotifications.schedule({ notifications: [{ id: notifSeq++, title, body, smallIcon: 'ic_stat_atlas' }] });
+  await LocalNotifications.schedule({ notifications: [{ id: notifSeq++, title: stripEmoji(title), body: stripEmoji(body), smallIcon: 'ic_stat_atlas' }] });
 }
 
 export interface Scheduled { id: number; title: string; body: string; at: Date }
@@ -182,7 +197,7 @@ export async function scheduleLocal(list: Scheduled[]) {
   const future = list.filter((n) => n.at.getTime() > Date.now() + 5000).sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, 60);
   if (future.length)
     await LocalNotifications.schedule({
-      notifications: future.map((n) => ({ id: n.id, title: n.title, body: n.body, schedule: { at: n.at, allowWhileIdle: true }, smallIcon: 'ic_stat_atlas' })),
+      notifications: future.map((n) => ({ id: n.id, title: stripEmoji(n.title), body: stripEmoji(n.body), schedule: { at: n.at, allowWhileIdle: true }, smallIcon: 'ic_stat_atlas' })),
     });
 }
 
@@ -287,7 +302,7 @@ export async function permissionState(): Promise<{ notif: string; geo: string }>
 export async function notifyAt(id: number, title: string, body: string, at: Date) {
   if (!isNative()) return;
   const { LocalNotifications } = await import('@capacitor/local-notifications');
-  await LocalNotifications.schedule({ notifications: [{ id, title, body, schedule: { at, allowWhileIdle: true }, smallIcon: 'ic_stat_atlas' }] });
+  await LocalNotifications.schedule({ notifications: [{ id, title: stripEmoji(title), body: stripEmoji(body), schedule: { at, allowWhileIdle: true }, smallIcon: 'ic_stat_atlas' }] });
 }
 export async function cancelNotif(id: number) {
   if (!isNative()) return;

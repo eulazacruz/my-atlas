@@ -110,7 +110,7 @@ export function CaffeineCard() {
   return (
     <Glass className="p-4">
       <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-black/[0.06] dark:bg-white/[0.08]">
+        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-black/[0.06] dark:bg-white/[0.08] vv-chip">
           <Coffee size={19} />
         </span>
         <div className="flex-1">

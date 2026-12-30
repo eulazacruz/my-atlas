@@ -28,7 +28,7 @@ public class TodayWidget extends BaseWidget {
         }
         for (int i = 0; i < ev.length() && n < 5; i++) text(v, ids[n++], "▍ " + ev.optString(i));
         for (int i = 0; i < tk.length() && n < 5; i++) text(v, ids[n++], "○  " + tk.optString(i));
-        if (n == 0) text(v, ids[n++], "Dia livre ✨ nada pendente.");
+        if (n == 0) text(v, ids[n++], "Dia livre, nada pendente.");
         for (; n < 5; n++) text(v, ids[n], "");
         v.setOnClickPendingIntent(R.id.btn_open, action(c, "open/agenda"));
         v.setOnClickPendingIntent(R.id.btn_task, action(c, "task"));

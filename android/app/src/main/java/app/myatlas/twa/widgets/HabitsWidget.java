@@ -27,7 +27,7 @@ public class HabitsWidget extends BaseWidget {
         }
         v.setTextViewText(R.id.title, "Hábitos · " + done + "/4");
         JSONObject s = obj(d, "sleep");
-        v.setTextViewText(R.id.sleep, s.optBoolean("sleeping", false) ? "🌙 Dormindo…" : "🌙 " + str(s, "last", "—") + "  ·  ☕ " + s.optInt("caffeine22", 0) + "mg às 22h");
+        v.setTextViewText(R.id.sleep, s.optBoolean("sleeping", false) ? "Dormindo…" : "Sono " + str(s, "last", "—") + "  ·  ☕ " + s.optInt("caffeine22", 0) + "mg às 22h");
         return v;
     }
 }

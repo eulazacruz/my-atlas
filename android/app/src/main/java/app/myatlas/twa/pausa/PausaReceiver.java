@@ -77,7 +77,7 @@ public class PausaReceiver extends BroadcastReceiver {
         PendingIntent pi = PendingIntent.getActivity(c, 7731, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new NotificationCompat.Builder(c, CH)
             .setSmallIcon(R.drawable.ic_stat_atlas)
-            .setContentTitle("Pausa com Deus 🙏")
+            .setContentTitle("Pausa com Deus")
             .setContentText("Hora da sua leitura. Toque para abrir.")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)

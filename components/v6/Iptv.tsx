@@ -100,7 +100,7 @@ export function IptvTool() {
               return (
                 <motion.div key={c.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.015, 0.3) }} className="glass relative overflow-hidden p-0">
                   <button onClick={() => play(c)} className="block w-full p-3 text-left">
-                    <div className="mb-2 grid h-16 place-items-center rounded-[14px] bg-black/[0.04] dark:bg-white/[0.06]">
+                    <div className="mb-2 grid h-16 place-items-center rounded-[14px] bg-black/[0.04] dark:bg-white/[0.06] vv-chip">
                       {c.logo ? <img src={c.logo} alt="" loading="lazy" className="max-h-12 max-w-[85%] object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} /> : <span className="text-[22px] font-black opacity-40">{c.name.slice(0, 2).toUpperCase()}</span>}
                     </div>
                     <p className="truncate text-[13.5px] font-semibold">{c.name}</p>

@@ -104,11 +104,11 @@ export function StudyDesk({ onClose, start }: { onClose: () => void; start?: Ref
   const ui = (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-[150] flex flex-col bg-[var(--bg)]" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div className="flex items-center gap-2 px-3 py-2">
-        <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]" aria-label="Fechar"><X size={18} /></button>
+        <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07] vv-chip" aria-label="Fechar"><X size={18} /></button>
         <div className="min-w-0 flex-1"><p className="truncate text-[16px] font-bold">Mesa de estudo</p><p className="truncate text-[12px] muted">{refLabel(L.ref.book, L.ref.chapter, L.ref.verse)}</p></div>
-        <button onClick={() => setLib(true)} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] text-[17px] dark:bg-white/[0.07]" aria-label="Biblioteca" title="Biblioteca: baixar e importar">📚</button>
+        <button onClick={() => setLib(true)} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] text-[17px] dark:bg-white/[0.07] vv-chip" aria-label="Biblioteca" title="Biblioteca: baixar e importar">📚</button>
         <button onClick={() => set({ link: !L.link })} className={cn('grid h-10 w-10 place-items-center rounded-full', L.link ? 'bg-emerald-500/15 text-emerald-600' : 'bg-black/[0.05] dark:bg-white/[0.07]')} aria-label="Acompanhar leitura" title="Estudo acompanha a leitura">{L.link ? <Link2 size={17} /> : <Link2Off size={17} />}</button>
-        {L.split && <button onClick={() => set({ panes: [L.panes[1], L.panes[0]] })} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]" aria-label="Trocar lados"><ArrowLeftRight size={17} /></button>}
+        {L.split && <button onClick={() => set({ panes: [L.panes[1], L.panes[0]] })} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07] vv-chip" aria-label="Trocar lados"><ArrowLeftRight size={17} /></button>}
         <button onClick={() => set({ split: !L.split })} className="flex h-10 items-center gap-1.5 rounded-full bg-black px-3 text-[13px] font-bold text-white dark:bg-white dark:text-black" aria-label="Dividir tela">{L.split ? <Square size={15} /> : <Columns2 size={15} />}{L.split ? '1 painel' : 'Dividir'}</button>
       </div>
       <div ref={box} className={cn('flex min-h-0 flex-1 gap-0 px-2 pb-2', wide ? 'flex-row' : 'flex-col')}>
@@ -169,9 +169,9 @@ function BiblePane({ r, setRef, size, setSize, onToSermon, onFocus }: { r: Ref; 
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-1 px-2 py-1.5">
-        <button onClick={() => go(-1)} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]" aria-label="Anterior"><ChevronLeft size={16} /></button>
+        <button onClick={() => go(-1)} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07] vv-chip" aria-label="Anterior"><ChevronLeft size={16} /></button>
         <button onClick={() => setPick(!pick)} className="min-w-0 flex-1 truncate rounded-full px-2 py-1 text-[15px] font-bold">{book.name} {r.chapter}</button>
-        <button onClick={() => go(1)} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07]" aria-label="Próximo"><ChevronRight size={16} /></button>
+        <button onClick={() => go(1)} className="grid h-8 w-8 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.07] vv-chip" aria-label="Próximo"><ChevronRight size={16} /></button>
         {vers.length > 0 && <select value={ver} onChange={(e) => setVer(e.target.value)} className="max-w-[88px] rounded-full bg-black/[0.05] px-2 py-1 text-[12px] font-semibold dark:bg-white/[0.07]" aria-label="Versão"><option value="blivre">BLIVRE</option>{vers.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>}
         <button onClick={() => setSize(Math.max(14, size - 2))} className="grid h-8 w-8 place-items-center rounded-full" aria-label="Diminuir letra"><Minus size={14} /></button>
         <button onClick={() => setSize(Math.min(34, size + 2))} className="grid h-8 w-8 place-items-center rounded-full" aria-label="Aumentar letra"><Plus size={14} /></button>

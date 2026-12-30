@@ -33,7 +33,7 @@ public class BlockActivity extends Activity {
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF06281F, 0xFF000000});
         root.setBackground(bg);
 
-        root.addView(text("🌿", 64, false, 0xFFFFFFFF));
+        root.addView(app.myatlas.twa.Icons.view(this, "leaf", 64, 0xFFFFFFFF));
         root.addView(text("Pausa digital", 30, true, 0xFFFFFFFF));
         TextView sub = text(label + " está bloqueado agora" + (end != null && !end.isEmpty() ? " até " + end : "") + ".\nRegra: " + rule, 16, false, 0xB3FFFFFF);
         sub.setPadding(0, dp(10), 0, dp(28));

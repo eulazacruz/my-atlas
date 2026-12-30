@@ -200,7 +200,7 @@ export function LangTool() {
       {/* Idioma + status */}
       <div className="mb-4 flex items-center gap-2">
         {(Object.keys(LANGS) as Lang[]).map((l) => <Chip key={l} active={lang === l} onClick={() => setLang(l)}>{LANGS[l].flag} {LANGS[l].name}</Chip>)}
-        <button onClick={() => setCfg(true)} className="ml-auto grid h-9 w-9 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08]"><Settings2 size={16} /></button>
+        <button onClick={() => setCfg(true)} className="ml-auto grid h-9 w-9 place-items-center rounded-full bg-black/[0.05] dark:bg-white/[0.08] vv-chip"><Settings2 size={16} /></button>
       </div>
       <Glass className="grid grid-cols-3 gap-2 p-4 text-center">
         <div><p className="text-[22px] font-bold">🔥 {streak}</p><p className="text-[11.5px] muted">dias seguidos</p></div>
@@ -579,7 +579,7 @@ function ChatPlayer({ lang, unit, prof, onClose, onDone }: { lang: Lang; unit: U
     <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', stiffness: 320, damping: 34 }} className="fixed inset-0 z-[95] flex flex-col bg-[var(--bg)] pb-[env(safe-area-inset-bottom)] pt-[var(--sat,env(safe-area-inset-top))]">
       <div className="flex items-center gap-3 border-b px-4 py-3 hairline">
         <button onClick={onClose}><X size={22} className="muted" /></button>
-        <span className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.06] text-[20px] dark:bg-white/[0.08]">{unit.chat.emoji}</span>
+        <span className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.06] text-[20px] dark:bg-white/[0.08] vv-chip">{unit.chat.emoji}</span>
         <div className="flex-1"><p className="text-[15px] font-semibold">{unit.chat.who}</p><p className="text-[12px] muted">{unit.chat.title}</p></div>
         <span className="text-[12px] muted">{Math.min(step, lines.length)}/{lines.length}</span>
       </div>
@@ -603,7 +603,7 @@ function ChatPlayer({ lang, unit, prof, onClose, onDone }: { lang: Lang; unit: U
           {hint && step < lines.length && <button onClick={() => { setText(lines[step].ex); play(lines[step].xa); }} className="mb-2 block text-left text-[13px]">💡 <span className="muted">Sugestão:</span> {lines[step].ex}</button>}
           <div className="flex gap-2">
             <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send(text)} placeholder={`Responda em ${LANGS[lang].name.toLowerCase()}…`} autoCapitalize="none" autoCorrect="off" className="input flex-1" />
-            {canSpeak() && <button onClick={mic} disabled={busy} className="grid h-12 w-12 place-items-center rounded-full bg-black/[0.06] dark:bg-white/[0.08]">{busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Mic size={18} />}</button>}
+            {canSpeak() && <button onClick={mic} disabled={busy} className="grid h-12 w-12 place-items-center rounded-full bg-black/[0.06] dark:bg-white/[0.08] vv-chip">{busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Mic size={18} />}</button>}
             <button onClick={() => send(text)} className="h-12 rounded-full px-4 text-[14px] font-bold text-white" style={{ background: EMERALD }}>Enviar</button>
           </div>
         </div>

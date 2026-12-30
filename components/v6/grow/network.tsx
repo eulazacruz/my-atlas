@@ -63,7 +63,7 @@ function ContactRow({ e, open, onToggle, onTouch, onDelete }: { e: Entry; open: 
   return (
     <div className="glass overflow-hidden">
       <button onClick={onToggle} className="flex w-full items-center gap-3 p-3.5 text-left">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-black/[0.06] text-[15px] font-bold dark:bg-white/[0.08]">{e.title.slice(0, 1).toUpperCase()}</span>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-black/[0.06] text-[15px] font-bold dark:bg-white/[0.08] vv-chip">{e.title.slice(0, 1).toUpperCase()}</span>
         <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{e.title}</span><span className="block truncate text-[12.5px] muted">{e.data.where || e.data.how || '—'}</span></span>
         <span className={cn('rounded-full px-2 py-0.5 text-[11.5px] font-bold', late ? 'bg-amber-500/15 text-amber-600' : 'bg-emerald-500/12 text-emerald-600')}>{d === 0 ? 'hoje' : `${d}d`}</span>
       </button>

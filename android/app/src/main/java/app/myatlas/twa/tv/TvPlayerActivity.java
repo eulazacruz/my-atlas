@@ -95,12 +95,12 @@ public class TvPlayerActivity extends AppCompatActivity {
 
         bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.addView(btn("⏮", v -> zap(-1)));
-        bar.addView(btn("⏭", v -> zap(1)));
+        bar.addView(btnIcon("prev", v -> zap(-1)));
+        bar.addView(btnIcon("next", v -> zap(1)));
         bar.addView(btn("⤢", v -> cycleResize()));
-        bar.addView(btn("🌙", v -> cycleSleep()));
+        bar.addView(btnIcon("moon", v -> cycleSleep()));
         if (Build.VERSION.SDK_INT >= 26) bar.addView(btn("⧉", v -> enterPip()));
-        bar.addView(btn("✕", v -> finish()));
+        bar.addView(btnIcon("close", v -> finish()));
         FrameLayout.LayoutParams barp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         barp.setMargins(0, dp(16), dp(20), 0);
         root.addView(bar, barp);
@@ -255,6 +255,20 @@ public class TvPlayerActivity extends AppCompatActivity {
         t.setLayoutParams(p);
         t.setPadding(0, 0, 0, 0);
         return t;
+    }
+    /** Botão redondo com ícone Vivalo (mesmo fundo dos botões de texto). */
+    private View btnIcon(String icon, View.OnClickListener l) {
+        TextView t = btn("", l);
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        f.setLayoutParams(t.getLayoutParams());
+        f.setBackground(t.getBackground());
+        f.setOnClickListener(l);
+        f.setClickable(true);
+        android.widget.ImageView iv = app.myatlas.twa.Icons.view(this, icon, 22, 0xFFFFFFFF);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(22), dp(22));
+        lp.gravity = Gravity.CENTER;
+        f.addView(iv, lp);
+        return f;
     }
     @SuppressWarnings("unused") private static ViewGroup.LayoutParams wrap() { return new ViewGroup.LayoutParams(-2, -2); }
 }

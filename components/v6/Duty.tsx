@@ -335,7 +335,7 @@ export function ProofBanner() {
       ))}
       {!pending.length && mine.map((p) => (
         <div key={p.id} className="glass mb-3 flex items-center gap-3 p-3.5">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07]">⏳</span>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07] vv-chip">⏳</span>
           <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{p.title}</span><span className="block text-[12.5px] muted">Aguardando {firstName(partner?.displayName ?? '')} aprovar</span></span>
         </div>
       ))}

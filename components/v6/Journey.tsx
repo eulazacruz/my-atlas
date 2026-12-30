@@ -66,7 +66,7 @@ export function JourneyTool() {
             <p className="label">Nível do casal</p>
             <p className="text-[34px] font-bold leading-none tracking-tight">{st.level}</p>
           </div>
-          <div className="flex -space-x-1">{st.earned.map((b) => <span key={b.id} title={b.title} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] text-[19px] ring-2 ring-white dark:bg-white/[0.08] dark:ring-black">{b.emoji}</span>)}</div>
+          <div className="flex -space-x-1">{st.earned.map((b) => <span key={b.id} title={b.title} className="grid h-10 w-10 place-items-center rounded-full bg-black/[0.05] text-[19px] ring-2 ring-white dark:bg-white/[0.08] dark:ring-black vv-chip">{b.emoji}</span>)}</div>
         </div>
         <Progress className="mt-4" value={((3 - st.toNext) / 3) * 100} color={EMERALD} />
         <p className="mt-2 text-[12.5px] muted">{st.n} sessões · faltam {st.toNext} para o nível {st.level + 1}</p>
@@ -76,7 +76,7 @@ export function JourneyTool() {
         <div className="space-y-2">
           {MODES.map((m, i) => (
             <motion.button key={m.id} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.04 }} whileTap={{ scale: 0.98 }} onClick={() => setMode(m.id)} className="glass flex w-full items-center gap-3 p-3.5 text-left">
-              <span className="grid h-11 w-11 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07]">{m.emoji}</span>
+              <span className="grid h-11 w-11 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07] vv-chip">{m.emoji}</span>
               <span className="flex-1"><span className="block text-[15px] font-semibold">{m.title}</span><span className="block text-[12.5px] muted">{m.hint}</span></span>
               <ChevronRight size={17} className="muted" />
             </motion.button>
@@ -205,7 +205,7 @@ function Hard() {
   if (mine && theirs)
     return (
       <div>
-        <Big emoji="🫱🏼‍🫲🏽" title="Revelado" hint="Leiam em voz alta, um de cada vez. Quem ouve só espelha: 'entendi que…'." />
+        <Big emoji="🤝" title="Revelado" hint="Leiam em voz alta, um de cada vez. Quem ouve só espelha: 'entendi que…'." />
         {[mine, theirs].map((e) => (
           <Glass key={e.id} className="mb-3 p-4">
             <p className="label">{firstName(e.createdBy === me?.id ? me?.displayName ?? '' : partner?.displayName ?? '')}</p>

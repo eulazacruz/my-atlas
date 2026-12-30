@@ -271,7 +271,7 @@ export function EntryRow({ e, cfg, onOpen, extra }: { e: Entry; cfg: KindConfig;
   return (
     <div className="border-b last:border-0 hairline">
       <button onClick={onOpen} className="flex w-full items-center gap-3 px-4 py-3 text-left">
-        {e.data?.photo ? <Photo path={e.data.photo} className="h-11 w-11 shrink-0 rounded-xl" /> : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-black/[0.05] text-[18px] dark:bg-white/[0.06]">{cfg.emoji}</span>}
+        {e.data?.photo ? <Photo path={e.data.photo} className="h-11 w-11 shrink-0 rounded-xl" /> : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-black/[0.05] text-[18px] dark:bg-white/[0.06] vv-chip">{cfg.emoji}</span>}
         <div className="min-w-0 flex-1">
           <p className={cn('truncate text-[15px] font-medium', e.done && 'line-through muted')}>{s.title || '—'}</p>
           <p className="truncate text-[12px] muted">

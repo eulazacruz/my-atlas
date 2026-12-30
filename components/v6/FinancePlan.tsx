@@ -167,7 +167,7 @@ function Debts() {
             const e = list.find((x) => x.id === d.id)!;
             return (
               <div key={d.id} className="flex items-center gap-2 border-b py-2 last:border-0 hairline">
-                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-black/[0.06] text-[12px] font-bold dark:bg-white/[0.08]">{i + 1}</span>
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-black/[0.06] text-[12px] font-bold dark:bg-white/[0.08] vv-chip">{i + 1}</span>
                 <div className="min-w-0 flex-1"><p className="truncate text-[14px] font-semibold">{d.name}</p><p className="text-[11.5px] muted">{money(d.balance)} · {d.rate}% a.m. · parcela {money(d.min)}</p></div>
                 <button onClick={() => { const v = parseMoney(window.prompt(`Quanto você pagou em "${d.name}"?`) ?? ''); if (v > 0) { pay(e, v); if (v >= d.balance) celebrate(`${d.name} quitada! 🎉`); } }} className="rounded-full bg-black px-2.5 py-1 text-[11.5px] font-bold text-white dark:bg-white dark:text-black">Paguei</button>
                 <button onClick={() => window.confirm('Remover esta dívida?') && del(d.id)} className="muted"><Trash2 size={13} /></button>

@@ -8,6 +8,8 @@ const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 // deno-lint-ignore no-explicit-any
 type Row = Record<string, any>;
 
+const EMO = /(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*)\uFE0F?/gu;
+const noEmoji = (s: string) => s.replace(EMO, '').replace(/\s{2,}/g, ' ').replace(/\s+([:,.!?])/g, '$1').trim();
 const MOODS: Record<string, string> = { radiante: 'radiante ☀️', focado: 'focado 🎯', em_paz: 'em paz 🕊️', cansado: 'cansado 🥱', estressado: 'estressado 🌪️' };
 const STATUS: Record<string, string> = { foco: 'Em foco / Trabalho 💻', transito: 'No trânsito 🛵', treino: 'Treinando 🏋️', saindo: 'Saindo do trabalho 🚀', casa: 'Em casa 🏠' };
 const NEEDS: Record<string, string> = { silencio: 'precisa de silêncio / espaço 🔇', colo: 'precisa de colo / atenção 🫂', desabafar: 'precisa só desabafar 🗣️', comer: 'quer sair pra comer algo 🍔' };
@@ -167,7 +169,8 @@ async function build(table: string, type: string, r: Row, old: Row | null) {
     recipients = (ps ?? []).map((p) => p.id);
   }
   if (table === 'tasks' && r.assignee && r.assignee !== actor) recipients = [r.assignee];
-  return { title, body, link, recipients };
+  // Rebranding Vivalo: notificações sem emoji (a fonte do sistema mostraria emojis coloridos).
+  return { title: noEmoji(title), body: body == null ? body : noEmoji(String(body)), link, recipients };
 }
 
 Deno.serve(async (req) => {

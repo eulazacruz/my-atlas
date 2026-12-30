@@ -14,7 +14,7 @@ import { EMERALD } from '../kit';
 export function Row({ emoji, title, sub, onClick, badge, done }: { emoji: string; title: string; sub?: string; onClick: () => void; badge?: string | number; done?: boolean }) {
   return (
     <motion.button whileTap={{ scale: 0.98 }} onClick={onClick} className="glass flex w-full items-center gap-3 p-3.5 text-left">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07]">{emoji}</span>
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-black/[0.05] text-[22px] dark:bg-white/[0.07] vv-chip">{emoji}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold">{title}</span>
         {sub && <span className="block truncate text-[12.5px] muted">{sub}</span>}

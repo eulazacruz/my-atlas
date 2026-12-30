@@ -58,7 +58,7 @@ export function WishlistTool() {
 function WishCard({ e, action, onClick }: { e: Entry; action?: React.ReactNode; onClick?: () => void }) {
   return (
     <Glass className="flex items-center gap-3 p-3.5" onClick={onClick}>
-      {e.data?.photo ? <Photo path={e.data.photo} className="h-14 w-14 shrink-0 rounded-2xl" /> : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-black/[0.04] text-[24px] dark:bg-white/[0.06]">🎁</span>}
+      {e.data?.photo ? <Photo path={e.data.photo} className="h-14 w-14 shrink-0 rounded-2xl" /> : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-black/[0.04] text-[24px] dark:bg-white/[0.06] vv-chip">🎁</span>}
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-semibold">{e.title}</p>
         <div className="flex items-center gap-2 text-[12px] muted">{e.data?.price ? <span>{money(parseMoney(String(e.data.price)))}</span> : null}<Stars value={e.data?.prio ?? 0} size={11} /></div>
@@ -173,7 +173,7 @@ export function PiggyTool() {
           return (
             <Glass key={e.id} className="p-4" onClick={() => setDep(e)}>
               <div className="flex items-center gap-3">
-                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-black/[0.04] text-[24px] dark:bg-white/[0.06]">{e.data?.emoji || '🐷'}</span>
+                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-black/[0.04] text-[24px] dark:bg-white/[0.06] vv-chip">{e.data?.emoji || '🐷'}</span>
                 <div className="min-w-0 flex-1"><p className="truncate text-[15.5px] font-semibold">{e.title}</p><p className="text-[12.5px] muted">{money(s)} de {money(goal)}{months && goal > s ? ` · ${money((goal - s) / months)}/mês` : ''}</p></div>
                 <span className="text-[15px] font-bold" style={{ color: pct >= 100 ? EMERALD : undefined }}>{Math.round(pct)}%</span>
               </div>

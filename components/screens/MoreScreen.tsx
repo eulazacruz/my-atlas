@@ -32,7 +32,7 @@ function Grid({ items: all }: { items: Item[] }) {
             onClick={() => (it.tool ? navigate('tool', it.tool) : it.view && navigate(it.view))}
             className="glass flex flex-col items-start gap-2 !rounded-[22px] p-3 text-left"
           >
-            <span className="grid h-10 w-10 place-items-center rounded-[14px] bg-black/[0.05] text-[20px] dark:bg-white/[0.07]">{Icon ? <Icon size={19} /> : emoji}</span>
+            <span className="grid h-10 w-10 place-items-center rounded-[14px] bg-black/[0.05] text-[20px] dark:bg-white/[0.07] vv-chip">{Icon ? <Icon size={19} /> : emoji}</span>
             <span className="text-[13px] font-semibold leading-tight">{it.title}</span>
             {it.badge && <span className="-mt-1.5 text-[11px] leading-tight muted">{it.badge}</span>}
           </motion.button>

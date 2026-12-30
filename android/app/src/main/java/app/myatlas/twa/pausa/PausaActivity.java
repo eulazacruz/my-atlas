@@ -72,7 +72,7 @@ public class PausaActivity extends Activity {
         sv.addView(col);
         root.addView(sv);
 
-        col.addView(text("🙏", 46, false, 0xFFFFFFFF, Gravity.CENTER));
+        col.addView(app.myatlas.twa.Icons.view(this, "pray", 46, 0xFFFFFFFF));
         TextView kicker = text(slot == 9 ? "TESTE · PAUSA COM DEUS" : "PAUSA COM DEUS", 12, true, 0x99F5D9A8, Gravity.CENTER);
         kicker.setLetterSpacing(0.18f);
         kicker.setPadding(0, dp(10), 0, dp(22));
@@ -151,7 +151,7 @@ public class PausaActivity extends Activity {
         col.removeAllViews();
         col.setGravity(Gravity.CENTER);
         View top = new View(this); col.addView(top, new LinearLayout.LayoutParams(1, 0, 1f));
-        col.addView(text("🙏", 64, false, 0xFFFFFFFF, Gravity.CENTER));
+        col.addView(app.myatlas.twa.Icons.view(this, "pray", 64, 0xFFFFFFFF));
         TextView t = text("Amém! Leitura registrada", 24, true, 0xFFFFFFFF, Gravity.CENTER);
         t.setPadding(0, dp(14), 0, 0);
         col.addView(t);
@@ -164,7 +164,7 @@ public class PausaActivity extends Activity {
     @Override protected void onDestroy() { visible = false; h.removeCallbacksAndMessages(null); super.onDestroy(); }
     @Override public void onBackPressed() {
         if (finished) { finish(); return; }
-        Toast.makeText(this, "Termine a leitura para liberar 🙏", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Termine a leitura para liberar", Toast.LENGTH_SHORT).show();
     }
 
     int dp(int v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }

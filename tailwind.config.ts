@@ -8,8 +8,10 @@ const config: Config = {
       // tela larga: tablet, ou celular deitado
       screens: { wide: { raw: '(min-width: 1000px), (orientation: landscape) and (min-width: 700px)' } },
       fontFamily: {
-        sans: ['"Inter Variable"', '-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', 'Roboto', 'system-ui', 'sans-serif'],
-        serif: ['"Literata Variable"', '"New York"', 'Georgia', 'serif'],
+        // "Vivalo Icons" primeiro: desenha os emojis com os ícones próprios (só cobre emojis, o texto segue na Inter)
+        sans: ['"Vivalo Icons"', '"Inter Variable"', '-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', 'Roboto', 'system-ui', 'sans-serif'],
+        serif: ['"Vivalo Icons"', '"Literata Variable"', '"New York"', 'Georgia', 'serif'],
+        mono: ['"Vivalo Icons"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
     },
   },
